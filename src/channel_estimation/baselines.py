@@ -1,6 +1,6 @@
 """classical channel-estimation baselines.
 
-three baselines live here:
+this module provides:
 
 * ``least_squares_estimate`` -- the scalar ``h_hat = y / x`` estimate used by the
   original pilot-observation model and the fast numpy tests.
@@ -9,7 +9,7 @@ three baselines live here:
   implemented in numpy so it is fully testable without the ml stack.
 * ``grid_ls_estimate`` -- least-squares estimation with interpolation over a full
   sionna ofdm resource grid. this wraps sionna's ``LSChannelEstimator`` and is
-  imported lazily; it has not been executed in this environment.
+  imported lazily.
 """
 
 from __future__ import annotations
@@ -108,10 +108,10 @@ def grid_ls_estimate(
     resource element from the pilot observations. ``received_grid`` must be the
     sionna-shaped received grid and ``resource_grid`` the matching
     ``ResourceGrid``. ``interpolation_type`` is ``"nn"`` (nearest) or ``"lin"``
-    (linear). returns a numpy array; not executed in this environment.
+    (linear). returns a numpy array.
     """
-    if interpolation_type not in ("nn", "lin", "lin_time_avg"):
-        raise ValueError("interpolation_type must be 'nn', 'lin', or 'lin_time_avg'.")
+    if interpolation_type not in ("nn", "lin"):
+        raise ValueError("interpolation_type must be 'nn' or 'lin'.")
     try:
         from sionna.phy.ofdm import LSChannelEstimator
     except ImportError as exc:  # pragma: no cover - requires ml stack

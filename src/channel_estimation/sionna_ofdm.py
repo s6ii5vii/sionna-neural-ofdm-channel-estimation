@@ -11,16 +11,10 @@ design notes
 * sionna (which uses PyTorch in 2.x) is imported lazily inside each function so
   the numpy-only baseline, metrics, dataset-split, and config code remain
   importable and testable without the heavy ml stack installed.
-* sionna 1.x exposes its link-level (physical-layer) api under ``sionna.phy``.
-  the symbol names used here target that layout; pin an exact sionna version and
-  verify against it, because module paths shifted across the 0.x -> 1.x change.
+* the symbol names used here target the ``sionna.phy`` layout of sionna 2.x.
 * all public helpers return plain numpy arrays with the single-antenna
   transmit/receive dimensions squeezed out, so downstream code sees channel and
   observation grids shaped ``(batch, num-ofdm-symbols, num-subcarriers)``.
-
-this file has not been executed in this environment (no sionna/torch/gpu
-available here); treat it as implemented-but-unverified until run on a machine
-with the ml stack.
 """
 
 from __future__ import annotations
@@ -296,7 +290,7 @@ def simulate_grid(
     y, h_freq, no, _resource_grid = simulate_grid_tensors(
         spec, snr_db, batch_size=batch_size, seed=seed
     )
-    return _squeeze_grid(y), _squeeze_grid(h_freq), no
+    return squeeze_grid(y), squeeze_grid(h_freq), no
 
 
 def to_numpy(tensor: Any) -> NDArray[Any]:
@@ -310,7 +304,7 @@ def to_numpy(tensor: Any) -> NDArray[Any]:
     return np.asarray(tensor)
 
 
-def _squeeze_grid(tensor: Any) -> NDArray[np.complexfloating]:
+def squeeze_grid(tensor: Any) -> NDArray[np.complexfloating]:
     """Reduce a single-antenna sionna grid tensor to ``(batch, symbols, sc)``.
 
     sionna returns received grids shaped

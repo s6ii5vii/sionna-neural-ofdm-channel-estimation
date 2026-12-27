@@ -6,7 +6,6 @@ checkpoint recording test NMSE and lightweight-deployment resource metrics
 (parameter count, serialized size, and per-example latency).
 
 torch is imported lazily so the classical utilities remain usable without it.
-this module has not been executed in this environment.
 """
 
 from __future__ import annotations

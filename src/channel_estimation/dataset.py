@@ -28,7 +28,6 @@ EXPECTED_SPLIT_KEYS = (
     "y_test",
 )
 DATASET_METADATA_KEY = "metadata_json"
-SNR_SPLIT_KEYS = ("snr_db_train", "snr_db_val", "snr_db_test")
 
 
 def _grid_generator_code_hash() -> str:
@@ -290,7 +289,7 @@ def generate_grid_dataset(
 
     this requires the ml stack (Sionna 2.x, which uses PyTorch); ``sionna_ofdm``
     is imported lazily so the rest of the dataset utilities stay usable without
-    it. it has not been executed in this environment.
+    it.
     """
     if num_samples <= 0 or batch_size <= 0:
         raise ValueError("num_samples and batch_size must be positive.")

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import copy
-import csv
 from collections import defaultdict
 from pathlib import Path
 from statistics import mean, stdev
@@ -129,18 +128,6 @@ def summarize_neural_margins(
     return summary
 
 
-def write_table(rows: Sequence[dict[str, float | int | str]], path: Path) -> Path:
-    """Write a sequence of mapping rows to CSV."""
-    if not rows:
-        raise ValueError("No rows were produced.")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
-    return path
-
-
 def run_grid_validation_sweep(
     config_path: str | Path,
     *,
@@ -190,8 +177,8 @@ def run_grid_validation_sweep(
                 summarize_neural_margins(raw_rows, baseline=baseline)
             )
     write_metrics_table(raw_rows, raw_path)
-    write_table(estimator_summary, summary_path)
-    write_table(margin_summary, margins_path)
+    write_metrics_table(estimator_summary, summary_path)
+    write_metrics_table(margin_summary, margins_path)
     save_nmse_sweep_comparison(estimator_summary, figure_path)
 
     return {
