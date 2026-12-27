@@ -9,9 +9,15 @@ from typing import Any, Sequence
 
 import numpy as np
 
-from .baselines import grid_lmmse_estimate, grid_ls_estimate, least_squares_estimate
+from .baselines import (
+    estimate_channel_covariance,
+    grid_lmmse_estimate,
+    grid_ls_estimate,
+    learned_grid_lmmse_estimate,
+    least_squares_estimate,
+)
 from .config import load_config, resolve_path
-from .dataset import complex_to_features, features_to_complex
+from .dataset import complex_to_features, features_to_complex, load_npz_dataset
 from .metrics import normalized_mean_squared_error
 from .ofdm import (
     generate_pilot_symbols,
@@ -111,6 +117,13 @@ def _neural_predict(
     return features_to_complex(predictions.cpu().numpy())
 
 
+def _training_channel_covariance(config: dict[str, Any]) -> np.ndarray:
+    """Estimate the flattened-grid covariance from the CNN's training targets."""
+    path = resolve_path(config, config["training"]["dataset-path"])
+    channels = features_to_complex(load_npz_dataset(path)["y_train"])
+    return estimate_channel_covariance(channels.reshape(len(channels), -1))
+
+
 def _neural_input_grid(
     input_source: str,
     y: Any,
@@ -146,6 +159,7 @@ def evaluate_grid_baselines(config: dict[str, Any]) -> list[dict[str, float | in
         GridSpec,
         assumed_channel_spec,
         simulate_grid_tensors,
+        sparse_pilot_mask,
         squeeze_grid,
         to_numpy,
     )
@@ -158,6 +172,17 @@ def evaluate_grid_baselines(config: dict[str, Any]) -> list[dict[str, float | in
     seed = experiment["random-seed"]
 
     neural_bundle = _load_neural_estimator(config) if "neural" in config else None
+    learned_covariance = (
+        _training_channel_covariance(config)
+        if experiment.get("lmmse-learned")
+        else None
+    )
+    pilot_mask = sparse_pilot_mask(
+        spec.num_ofdm_symbols,
+        spec.num_subcarriers,
+        spec.pilot_ofdm_symbol_indices,
+        spec.pilot_subcarrier_spacing,
+    )
 
     rows: list[dict[str, float | int | str]] = []
     for snr_db in experiment["snr-db"]:
@@ -199,6 +224,21 @@ def evaluate_grid_baselines(config: dict[str, Any]) -> list[dict[str, float | in
                     "snr-db": float(snr_db),
                     "nmse": normalized_mean_squared_error(
                         h_freq_np, h_hat_mismatched
+                    ),
+                    "num-samples": int(num_samples),
+                }
+            )
+        if learned_covariance is not None:
+            # h_hat still holds the ls-lin estimate from the loop above.
+            h_hat_learned = learned_grid_lmmse_estimate(
+                squeeze_grid(h_hat), learned_covariance, pilot_mask, no
+            )
+            rows.append(
+                {
+                    "estimator": "lmmse-learned",
+                    "snr-db": float(snr_db),
+                    "nmse": normalized_mean_squared_error(
+                        squeeze_grid(h_freq_np), h_hat_learned
                     ),
                     "num-samples": int(num_samples),
                 }

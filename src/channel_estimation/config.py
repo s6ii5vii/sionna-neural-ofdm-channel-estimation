@@ -84,6 +84,8 @@ def validate_config(config: Mapping[str, Any]) -> None:
     neural = config.get("neural")
     if neural is not None:
         _validate_neural_config(neural)
+    if experiment.get("lmmse-learned") and training is None:
+        raise ConfigError("'experiment.lmmse-learned' needs a 'training' dataset.")
     if isinstance(training, Mapping) and isinstance(neural, Mapping):
         if training["hidden-units"] != neural["filters"]:
             raise ConfigError("'training.hidden-units' must match 'neural.filters'.")
@@ -97,6 +99,11 @@ def validate_config(config: Mapping[str, Any]) -> None:
         for key, default in _SHARED_ARCHITECTURE_DEFAULTS.items():
             if training.get(key, default) != neural.get(key, default):
                 raise ConfigError(f"'training.{key}' and 'neural.{key}' must match.")
+
+
+    ood = config.get("ood")
+    if ood is not None:
+        _validate_ood_config(config, ood)
 
 
 _SHARED_ARCHITECTURE_DEFAULTS = {"dilations": None, "residual": False, "snr-input": False}
@@ -166,9 +173,39 @@ def _validate_grid_experiment(experiment: Mapping[str, Any]) -> None:
             "and 'num-subcarriers'."
         )
 
+    if not isinstance(experiment.get("lmmse-learned", False), bool):
+        raise ConfigError("'experiment.lmmse-learned' must be true or false.")
+
     assumed = experiment.get("lmmse-assumed")
     if assumed is not None:
         _validate_lmmse_assumed(assumed)
+
+
+_OOD_OVERRIDES = ("channel-model", "delay-spread-ns", "max-doppler-hz", "snr-db")
+
+
+def _validate_ood_config(config: Mapping[str, Any], ood: object) -> None:
+    """Validate the shifted test conditions used without retraining."""
+    if not isinstance(ood, Mapping) or set(ood) != {"conditions"}:
+        raise ConfigError("'ood' must be a mapping with only a 'conditions' key.")
+    conditions = ood["conditions"]
+    if not isinstance(conditions, Mapping) or not conditions:
+        raise ConfigError("'ood.conditions' must be a non-empty mapping.")
+    if not isinstance(config.get("training"), Mapping) or not isinstance(
+        config.get("neural"), Mapping
+    ):
+        raise ConfigError("'ood' needs 'training' and 'neural' blocks.")
+    for name, overrides in conditions.items():
+        if not isinstance(overrides, Mapping) or set(overrides) - set(_OOD_OVERRIDES):
+            raise ConfigError(
+                f"'ood.conditions.{name}' may only set {_OOD_OVERRIDES}."
+            )
+        shifted = {key: value for key, value in config.items() if key != "ood"}
+        shifted["experiment"] = {**config["experiment"], **overrides}
+        try:
+            validate_config(shifted)
+        except ConfigError as exc:
+            raise ConfigError(f"'ood.conditions.{name}': {exc}") from exc
 
 
 def _validate_lmmse_assumed(assumed: object) -> None:

@@ -12,7 +12,12 @@
 #   convolutions for a wider receptive field, and predicts a residual on top of
 #   the LS-lin estimate;
 # - a second LMMSE baseline builds its covariances from assumed statistics
-#   (TDL-A, 100 ns, no mobility, i.e. the v1 channel) instead of the true ones.
+#   (TDL-A, 100 ns, no mobility, i.e. the v1 channel) instead of the true ones;
+# - a third LMMSE baseline (lmmse-learned) estimates its covariance from the
+#   CNN's own training channels, so it is the like-for-like learned comparison.
+#
+# the ood block lists test conditions scored without retraining (ood.py). each
+# one overrides only the named channel settings.
 experiment:
   name: grid-neural-comparison-v2
   description: Harder grid comparison of LS (least-squares) interpolation, true-statistics and mismatched LMMSE (linear minimum mean squared error), and a small CNN (convolutional neural network) trained across SNR.
@@ -31,6 +36,7 @@ experiment:
     channel-model: tdl-a
     delay-spread-ns: 100
     max-doppler-hz: 0
+  lmmse-learned: true
 
 training:
   dataset-path: data/channel-estimation-grid-v2-dataset.npz
@@ -60,6 +66,18 @@ neural:
   residual: true
   snr-input: true
   input-source: ls-lin
+
+ood:
+  conditions:
+    in-distribution: {}
+    profile-tdl-b: {channel-model: tdl-b}
+    profile-tdl-c: {channel-model: tdl-c}
+    delay-100ns: {delay-spread-ns: 100}
+    delay-1000ns: {delay-spread-ns: 1000}
+    doppler-0hz: {max-doppler-hz: 0}
+    doppler-400hz: {max-doppler-hz: 400}
+    delay-1000ns-doppler-400hz: {delay-spread-ns: 1000, max-doppler-hz: 400}
+    snr-outside-training: {snr-db: [-10, 20, 25]}
 
 output:
   figures-dir: results/figures

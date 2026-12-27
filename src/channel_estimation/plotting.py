@@ -42,11 +42,12 @@ def save_nmse_sweep_comparison(
     output_path: str | Path,
     *,
     title: str = "Channel Estimation Sweep NMSE vs SNR",
+    group_key: str = "channel-model",
 ) -> Path:
     """Save mean NMSE curves with one-standard-deviation bands.
 
     ``summary_rows`` is the output of the grid sweep summarizer, with one row
-    per channel model, SNR, and estimator.
+    per ``group_key`` value (one panel each), SNR, and estimator.
     """
     import matplotlib.pyplot as plt
 
@@ -58,7 +59,7 @@ def save_nmse_sweep_comparison(
 
     grouped: dict[str, dict[str, dict[float, Mapping[str, object]]]] = {}
     for row in summary_rows:
-        channel_model = str(row["channel-model"])
+        channel_model = str(row[group_key])
         estimator = str(row["estimator"])
         snr_db = float(row["snr-db"])
         grouped.setdefault(channel_model, {}).setdefault(estimator, {})[snr_db] = row
