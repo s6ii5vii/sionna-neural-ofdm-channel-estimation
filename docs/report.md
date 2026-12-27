@@ -16,7 +16,9 @@ useful error or robustness tradeoffs under low SNR (signal-to-noise ratio),
 sparse pilots, limited data, and compute constraints. On a harder sparse-pilot,
 mobile channel, an LMMSE whose covariance is learned from the CNN's training data
 beats the CNN in matched conditions on TDL-A, TDL-B, and TDL-C, while the CNN is
-more robust to a much longer delay spread.
+more robust to a much longer delay spread. On TDL-A the learned-covariance LMMSE
+wins at every training-set and model size tested, and with only 50 training grids it
+still beats the largest CNN trained on 5,600.
 
 ## Introduction
 
@@ -71,7 +73,8 @@ applies one small hidden layer, and predicts channel features; a small CNN
 (convolutional neural network) estimates the channel across a full resource
 grid. Architecture selection, parameter counts, training protocol,
 deterministic seed policy, and best-validation checkpoint selection are
-implemented; broader ablations remain to be completed.
+implemented. Training-set size and CNN width are varied in the size tests; other
+architecture choices are not.
 
 ## Experiments
 
@@ -89,6 +92,10 @@ The v2 sweep trains and tests on the same profile, for TDL-A, TDL-B, and TDL-C.
 The v2 out-of-distribution experiment trains one CNN per seed on TDL-A with 300 ns
 delay spread and 200 Hz Doppler, then scores it without retraining on other
 profiles, delay spreads, Doppler values, and SNRs.
+
+The size tests refit the learned LMMSE and the CNN on 50 to 5,600 TDL-A training
+grids and retrain the CNN with 8 to 64 filters. Every CNN gets about the same number
+of gradient steps, so small data is not confused with short training.
 
 ## Results
 
@@ -166,11 +173,60 @@ The defensible claim is narrow: with the same training data, a linear estimator
 with a learned covariance is better when test conditions match training, and the
 CNN is more robust when the delay spread is much longer than in training.
 
+### Training-set and model size (v2)
+
+Mean NMSE on TDL-A over three seeds with independent training channels:
+
+| Estimator | Training grids | -5 dB | 0 dB | 5 dB | 10 dB | 15 dB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| LMMSE, learned | 50 | 0.1792 | 0.0891 | 0.0390 | 0.0157 | 0.0061 |
+| LMMSE, learned | 150 | 0.1763 | 0.0870 | 0.0377 | 0.0151 | 0.0058 |
+| LMMSE, learned | 500 | 0.1750 | 0.0862 | 0.0373 | 0.0149 | 0.0057 |
+| LMMSE, learned | 1,500 | 0.1746 | 0.0860 | 0.0372 | 0.0149 | 0.0057 |
+| LMMSE, learned | 5,600 | 0.1745 | 0.0859 | 0.0372 | 0.0149 | 0.0057 |
+| CNN, 32 filters | 50 | 0.3826 | 0.1502 | 0.0654 | 0.0299 | 0.0160 |
+| CNN, 32 filters | 150 | 0.3296 | 0.1358 | 0.0584 | 0.0250 | 0.0119 |
+| CNN, 32 filters | 500 | 0.2849 | 0.1243 | 0.0536 | 0.0224 | 0.0098 |
+| CNN, 32 filters | 1,500 | 0.2662 | 0.1174 | 0.0513 | 0.0213 | 0.0090 |
+| CNN, 32 filters | 5,600 | 0.2588 | 0.1158 | 0.0507 | 0.0211 | 0.0090 |
+| CNN, 8 filters | 5,600 | 0.2989 | 0.1262 | 0.0578 | 0.0260 | 0.0145 |
+| CNN, 16 filters | 5,600 | 0.2702 | 0.1194 | 0.0531 | 0.0227 | 0.0109 |
+| CNN, 64 filters | 5,600 | 0.2583 | 0.1152 | 0.0499 | 0.0204 | 0.0084 |
+| LS-lin | none | 2.0117 | 0.6366 | 0.2017 | 0.0642 | 0.0207 |
+
+Cost of one estimate from ready-made LS pilot estimates, on one server CPU thread:
+
+| Estimator | NMSE at 5 dB | Stored real values | Real multiplies per grid | ms per grid, one at a time | ms per grid, batch of 32 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| LMMSE, learned | 0.0372 | 298,368 | 0.6 M | 0.07 | 0.01 |
+| CNN, 8 filters | 0.0578 | 2,122 | 4.2 M | 0.7 | 0.2 |
+| CNN, 16 filters | 0.0531 | 7,698 | 15.4 M | 0.6 | 0.4 |
+| CNN, 32 filters | 0.0507 | 29,218 | 58.6 M | 1.1 | 0.9 |
+| CNN, 64 filters | 0.0499 | 113,730 | 228.8 M | 3.2 | 5.0 |
+
+- **The learned LMMSE wins at every size.** It beats the CNN in all 120 paired
+  comparisons (eight size settings, five SNRs, three seeds).
+- **Little data does not help the CNN.** With 50 training grids the learned LMMSE is
+  only 3% to 7% worse than with 5,600, while the CNN is 29% to 77% worse. The
+  learned LMMSE fitted on 50 grids also beats the largest CNN trained on 5,600.
+- **A bigger CNN does not close the gap.** Going from 32 to 64 filters lowers the
+  CNN's NMSE by 0.2% to 7%, and it is still 34% to 48% above the learned LMMSE.
+- **The CNN still beats LS-lin** at every size, SNR, and seed, even with 50 training
+  grids or 8 filters.
+- **The CNN's cost advantage is storage only.** The 32-filter CNN stores about 10
+  times fewer numbers but needs about 100 times more multiplies.
+
+Timings are rough and exclude the CNN's LS-lin input and the learned LMMSE's weight
+computation, about 1.2 ms for each new SNR.
+
+This answers the low-resource question for matched conditions: when data and compute
+are scarce, the learned linear estimator is the better choice, unless storage is the
+tightest limit.
+
 The full tables, figures, and provenance are listed in
 [`current-status.md`](current-status.md).
 
-Future tables should include pilot density, training-data volume, parameter
-count, model size, and measured latency. BER (bit error rate) should be reported
+Pilot density has not been varied. BER (bit error rate) should be reported
 only after an end-to-end decision path exists.
 
 ## Limitations
@@ -180,6 +236,12 @@ CNN (convolutional neural network) in the v1 sweep trains at one dataset-generat
 SNR, the grid LMMSE (linear minimum mean squared error) benchmark assumes
 knowledge of the configured TDL (tapped delay line) profile, and no end-to-end
 BER (bit error rate) receiver is connected yet.
+
+The v1 sweep, v2 sweep, and out-of-distribution runs used seeds 42, 43, and 44, whose
+training channels almost completely overlap. No test data leaked into training and
+the averages are valid, but the seed-to-seed spread is understated. The size tests
+use independent training channels and confirm the TDL-A ranking; the other results
+have not been repeated. Details are in [`current-status.md`](current-status.md).
 
 For the v2 results:
 
@@ -195,9 +257,9 @@ For the v2 results:
 
 ## Future work
 
-1. Add training-set-size and model-size ablations against the learned LMMSE.
+1. Repeat the v2 sweep and out-of-distribution runs with independent seeds.
 2. Add pilot-pattern ablations.
-3. Measure memory use and operation count alongside corrected latency metrics.
+3. Measure latency and memory use on a constrained device.
 4. Connect BER to a documented end-to-end receiver.
 
 ## References

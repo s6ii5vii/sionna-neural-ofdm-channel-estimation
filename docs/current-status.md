@@ -17,7 +17,8 @@ tested TDL (tapped delay line) profiles, not yet as a universal wireless-channel
 claim. On the harder v2 setup, an LMMSE with a covariance learned from the CNN's
 own training data beats the CNN on TDL-A, TDL-B, and TDL-C when training and test
 channels match. Without retraining, the CNN copes better with a much longer delay
-spread. See "Grid Comparison v2" below.
+spread. In matched conditions the learned LMMSE also wins at every
+training-set and model size tested. See "Grid Comparison v2" below.
 
 ## What Works Now
 
@@ -142,13 +143,15 @@ It exposes:
 
 ## What Is Not Proven Yet
 
-- The v2 out-of-distribution results cover one training channel (TDL-A).
+- The v2 out-of-distribution and size results cover one training channel (TDL-A).
+- The v1 sweep, v2 sweep, and out-of-distribution results use seeds whose training
+  channels overlap (see "Seed overlap" below).
 - The v1 CNN trains at one dataset-generation SNR (signal-to-noise ratio).
 - BER (bit error rate) is implemented as a metric utility but is not connected
   to a documented end-to-end OFDM (orthogonal frequency-division multiplexing)
   decision path.
-- Runtime, model-size, and deployment-cost comparisons still need to be
-  integrated into the main result tables.
+- Latency was measured on one server CPU thread only, not on a constrained device,
+  and memory use was not measured.
 - LMMSE (linear minimum mean squared error) should continue to be described as
   model-informed, not resource equivalent to the CNN.
 
@@ -282,6 +285,86 @@ were scored again from their saved checkpoints. Repeating the in-distribution
 condition for seed 42 that way reproduced its original values. The figure's
 legend was moved afterwards; its data is unchanged.
 
+### Training-set and model size
+
+Both learned estimators were refitted on 50 to 5,600 TDL-A training grids, and the
+CNN was retrained with 8 to 64 filters on all 5,600. Every CNN got about the same
+number of gradient steps. Training and test channels match. Mean NMSE over three
+seeds with independent training channels:
+
+| Estimator | Training grids | -5 dB | 0 dB | 5 dB | 10 dB | 15 dB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| LMMSE, learned | 50 | 0.1792 | 0.0891 | 0.0390 | 0.0157 | 0.0061 |
+| LMMSE, learned | 150 | 0.1763 | 0.0870 | 0.0377 | 0.0151 | 0.0058 |
+| LMMSE, learned | 500 | 0.1750 | 0.0862 | 0.0373 | 0.0149 | 0.0057 |
+| LMMSE, learned | 1,500 | 0.1746 | 0.0860 | 0.0372 | 0.0149 | 0.0057 |
+| LMMSE, learned | 5,600 | 0.1745 | 0.0859 | 0.0372 | 0.0149 | 0.0057 |
+| CNN, 32 filters | 50 | 0.3826 | 0.1502 | 0.0654 | 0.0299 | 0.0160 |
+| CNN, 32 filters | 150 | 0.3296 | 0.1358 | 0.0584 | 0.0250 | 0.0119 |
+| CNN, 32 filters | 500 | 0.2849 | 0.1243 | 0.0536 | 0.0224 | 0.0098 |
+| CNN, 32 filters | 1,500 | 0.2662 | 0.1174 | 0.0513 | 0.0213 | 0.0090 |
+| CNN, 32 filters | 5,600 | 0.2588 | 0.1158 | 0.0507 | 0.0211 | 0.0090 |
+| CNN, 8 filters | 5,600 | 0.2989 | 0.1262 | 0.0578 | 0.0260 | 0.0145 |
+| CNN, 16 filters | 5,600 | 0.2702 | 0.1194 | 0.0531 | 0.0227 | 0.0109 |
+| CNN, 64 filters | 5,600 | 0.2583 | 0.1152 | 0.0499 | 0.0204 | 0.0084 |
+| LS-lin | none | 2.0117 | 0.6366 | 0.2017 | 0.0642 | 0.0207 |
+
+Cost of one estimate, starting from ready-made LS pilot estimates, on one thread of a
+2.3 GHz Xeon:
+
+| Estimator | NMSE at 5 dB | Stored real values | Real multiplies per grid | ms per grid, one at a time | ms per grid, batch of 32 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| LMMSE, learned | 0.0372 | 298,368 | 0.6 M | 0.07 | 0.01 |
+| CNN, 8 filters | 0.0578 | 2,122 | 4.2 M | 0.7 | 0.2 |
+| CNN, 16 filters | 0.0531 | 7,698 | 15.4 M | 0.6 | 0.4 |
+| CNN, 32 filters | 0.0507 | 29,218 | 58.6 M | 1.1 | 0.9 |
+| CNN, 64 filters | 0.0499 | 113,730 | 228.8 M | 3.2 | 5.0 |
+
+- **The learned LMMSE wins at every size.** It beats the CNN in all 120 paired
+  comparisons (eight size settings, five SNRs, three seeds).
+- **Little data does not help the CNN.** With 50 training grids the learned LMMSE is
+  only 3% to 7% worse than with 5,600, while the CNN is 29% to 77% worse. The
+  learned LMMSE fitted on 50 grids also beats the largest CNN trained on 5,600.
+- **A bigger CNN does not close the gap.** Going from 32 to 64 filters lowers the
+  CNN's NMSE by 0.2% to 7%, and it is still 34% to 48% above the learned LMMSE.
+- **The CNN still beats LS-lin** at every size, SNR, and seed, even with 50 training
+  grids or 8 filters.
+- **The CNN's cost advantage is storage only.** The 32-filter CNN stores about 10
+  times fewer numbers but needs about 100 times more multiplies.
+
+Timings varied by up to about 70% between three repeats, so read them as rough sizes.
+They exclude the LS-lin interpolation that the CNN also needs. The learned LMMSE's
+stored values are its weights for one SNR; recomputing them for a new SNR took about
+1.2 ms, and that is not in the table.
+
+Files: `results/tables/grid-neural-comparison-v2-ablation*.csv`,
+`results/tables/grid-neural-comparison-v2-latency.csv`, and
+`results/figures/grid-neural-comparison-v2-ablation-nmse.png`. Provenance: size tests
+at commit `8c2602a`, seeds 42, 1042, and 2042, 1,000 evaluation samples per SNR, on
+the same CPU software versions as above. The seed-42 baselines at full size are
+identical to the sweep's and the CNN is within 0.7%.
+
+### Seed overlap in the earlier results
+
+The seeds used for the v1 sweep, v2 sweep, and out-of-distribution results (42, 43,
+and 44) do not give independent training data. Generation seeds batch `i` with
+`random-seed + i`, so neighbouring seeds share almost all their training and
+validation channels, shifted by one batch. This was checked directly on the v2 TDL-A
+data; the v1 sweep used the same seeding scheme and seeds. What differs between
+those runs is the pairing of channels with SNRs in v2, the model
+initialisation, and the evaluation channels.
+
+- No test data leaked into training: evaluation uses separate seeds, starting at
+  100042. The reported averages are valid.
+- The seed-to-seed spread is understated, so "wins on every seed" is weaker evidence
+  than three independent repeats.
+- The size tests use seeds 42, 1042, and 2042, whose training channels are
+  independent. On TDL-A at full size they give the same ranking and similar averages
+  (at 5 dB: learned LMMSE 0.0372 against 0.0363, CNN 0.0507 against 0.0497). The
+  CNN's standard deviation is 1.4 to 3.3 times larger, a rough figure from three runs.
+- TDL-B, TDL-C, and the out-of-distribution results have not been repeated with
+  independent seeds. Space new seeds by at least 1,000.
+
 Limits of the v2 results:
 
 - Three seeds only, and the out-of-distribution test uses one training channel
@@ -296,7 +379,7 @@ Limits of the v2 results:
 
 ## Next Step
 
-1. Run ablations on training-set size and model size against error and latency.
-   The learned LMMSE is the baseline to beat.
-2. Optionally add uncoded BER (bit error rate).
-3. Finish the background and references in `docs/report.md`.
+1. Finish the background and references in `docs/report.md`.
+2. Optionally repeat the v2 sweep and out-of-distribution runs with independent
+   seeds (42, 1042, 2042).
+3. Optionally add uncoded BER (bit error rate).

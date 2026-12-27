@@ -74,9 +74,7 @@ integration) because they require Sionna 2.x, PyTorch, and ideally a GPU
 
 Planned:
 
-- controlled neural architecture and dataset-size ablations;
-- BER (bit error rate) evaluation through an end-to-end link;
-- runtime and parameter-count reporting.
+- BER (bit error rate) evaluation through an end-to-end link.
 
 ## Repository structure
 
@@ -309,6 +307,35 @@ The CNN also loses to the learned LMMSE at SNRs outside its training range.
 
 ![NMSE under channel shift](results/figures/grid-neural-comparison-v2-ood-nmse.png)
 
+### Training-set and model size
+
+```bash
+python experiments/grid-neural-comparison-v2/run-ablation.py
+python experiments/grid-neural-comparison-v2/run-latency.py
+```
+
+Trained and tested on TDL-A, three seeds, mean NMSE at 5 dB:
+
+| Training grids | 50 | 150 | 500 | 1,500 | 5,600 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| LMMSE, learned | 0.0390 | 0.0377 | 0.0373 | 0.0372 | 0.0372 |
+| CNN, 32 filters | 0.0654 | 0.0584 | 0.0536 | 0.0513 | 0.0507 |
+
+| Estimator | NMSE at 5 dB | Stored real values | Real multiplies per grid | ms per grid, one at a time | ms per grid, batch of 32 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| LMMSE, learned | 0.0372 | 298,368 | 0.6 M | 0.07 | 0.01 |
+| CNN, 8 filters | 0.0578 | 2,122 | 4.2 M | 0.7 | 0.2 |
+| CNN, 16 filters | 0.0531 | 7,698 | 15.4 M | 0.6 | 0.4 |
+| CNN, 32 filters | 0.0507 | 29,218 | 58.6 M | 1.1 | 0.9 |
+| CNN, 64 filters | 0.0499 | 113,730 | 228.8 M | 3.2 | 5.0 |
+
+The learned LMMSE beats the CNN at every training-set size, model size, SNR, and
+seed. With 50 training grids it still beats the 64-filter CNN trained on 5,600. The
+CNN stores fewer numbers but needs far more compute. Timings are rough, from one
+server CPU thread.
+
+![NMSE against training-set and model size](results/figures/grid-neural-comparison-v2-ablation-nmse.png)
+
 All SNRs, provenance, and limits are in
 [`docs/current-status.md`](docs/current-status.md).
 
@@ -369,6 +396,9 @@ mapping and boundaries.
 - The grid simulation applies the channel in the frequency domain, so it does not
   model inter-symbol interference from paths longer than the cyclic prefix. This
   matters most for the 1000 ns delay-spread test.
+- The v1 sweep, v2 sweep, and unseen-channel results use seeds 42, 43, and 44, whose
+  training channels almost completely overlap. The averages are valid, but the
+  seed-to-seed spread is understated. The size tests use independent seeds.
 - BER (bit error rate) is implemented as a metric utility but is not yet
   connected to an end-to-end coded OFDM (orthogonal frequency-division
   multiplexing) receiver.
