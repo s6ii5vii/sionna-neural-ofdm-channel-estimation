@@ -15,8 +15,8 @@ the strongest estimator. Experiments evaluate whether a lightweight model offers
 useful error or robustness tradeoffs under low SNR (signal-to-noise ratio),
 sparse pilots, limited data, and compute constraints. On a harder sparse-pilot,
 mobile channel, an LMMSE whose covariance is learned from the CNN's training data
-beats the CNN in matched conditions, while the CNN is more robust to a much longer
-delay spread.
+beats the CNN in matched conditions on TDL-A, TDL-B, and TDL-C, while the CNN is
+more robust to a much longer delay spread.
 
 ## Introduction
 
@@ -85,6 +85,7 @@ and a small CNN (convolutional neural network) on a Sionna TDL (tapped delay
 line) resource grid. Repeated-seed validation across standardized Sionna TDL
 channel profiles is implemented.
 
+The v2 sweep trains and tests on the same profile, for TDL-A, TDL-B, and TDL-C.
 The v2 out-of-distribution experiment trains one CNN per seed on TDL-A with 300 ns
 delay spread and 200 Hz Doppler, then scores it without retraining on other
 profiles, delay spreads, Doppler values, and SNRs.
@@ -105,6 +106,30 @@ LMMSE (linear minimum mean squared error) still produced the lowest NMSE in
 every tested case. This supports a stronger but still bounded conclusion: the
 lightweight CNN is robustly useful versus LS interpolation across the tested
 TDL-A/B/C settings, but it does not beat the model-informed LMMSE benchmark.
+
+### Matched-profile sweep (v2)
+
+Mean NMSE over three seeds:
+
+| Trained and tested on | LS-lin | LMMSE, true statistics | LMMSE, mismatched | LMMSE, learned | CNN |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TDL-A, -5 dB | 1.9734 | 0.1803 | 0.2950 | 0.1710 | 0.2518 |
+| TDL-A, 5 dB | 0.1979 | 0.0406 | 0.1515 | 0.0363 | 0.0497 |
+| TDL-A, 15 dB | 0.0203 | 0.0064 | 0.1002 | 0.0056 | 0.0088 |
+| TDL-B, -5 dB | 1.9511 | 0.1929 | 0.2737 | 0.1857 | 0.2513 |
+| TDL-B, 5 dB | 0.1955 | 0.0400 | 0.1197 | 0.0367 | 0.0496 |
+| TDL-B, 15 dB | 0.0200 | 0.0059 | 0.0744 | 0.0053 | 0.0088 |
+| TDL-C, -5 dB | 1.9460 | 0.1657 | 0.2169 | 0.1613 | 0.2298 |
+| TDL-C, 5 dB | 0.1953 | 0.0411 | 0.0851 | 0.0374 | 0.0493 |
+| TDL-C, 15 dB | 0.0203 | 0.0074 | 0.0607 | 0.0062 | 0.0095 |
+
+- The learned LMMSE beats the CNN on every profile, SNR, and seed (45 of 45). The
+  CNN's mean NMSE is 30% to 65% higher.
+- The CNN beats LS-lin everywhere, by 53% to 88%. It beats the mismatched LMMSE in
+  14 of 15 profile/SNR pairs, losing on TDL-C at -5 dB.
+- Retraining barely helps the CNN on TDL-B: at 5 dB it scores 0.0496, against
+  0.0498 for the CNN trained on TDL-A. The learned LMMSE improves from 0.0517 to
+  0.0367. This suggests the CNN makes little use of profile-specific statistics.
 
 ### Out-of-distribution evaluation (v2)
 
@@ -141,7 +166,7 @@ The defensible claim is narrow: with the same training data, a linear estimator
 with a learned covariance is better when test conditions match training, and the
 CNN is more robust when the delay spread is much longer than in training.
 
-The full table, figure, and provenance are listed in
+The full tables, figures, and provenance are listed in
 [`current-status.md`](current-status.md).
 
 Future tables should include pilot density, training-data volume, parameter
@@ -156,10 +181,10 @@ SNR, the grid LMMSE (linear minimum mean squared error) benchmark assumes
 knowledge of the configured TDL (tapped delay line) profile, and no end-to-end
 BER (bit error rate) receiver is connected yet.
 
-For the v2 out-of-distribution results:
+For the v2 results:
 
-- One training channel (TDL-A, 300 ns, 200 Hz) and three seeds. The v2 sweep
-  that retrains on TDL-A/B/C has not been run.
+- Three seeds only, and the out-of-distribution test uses one training channel
+  (TDL-A, 300 ns, 200 Hz).
 - Sionna's true-statistics LMMSE interpolates one grid dimension at a time, so it
   is not a strict lower bound. The learned LMMSE uses the joint time-frequency
   covariance, which is a likely reason it scores slightly better in-distribution.
@@ -170,11 +195,10 @@ For the v2 out-of-distribution results:
 
 ## Future work
 
-1. Run the v2 sweep with retraining on TDL-A/B/C.
-2. Add training-set-size and model-size ablations against the learned LMMSE.
-3. Add pilot-pattern ablations.
-4. Measure memory use and operation count alongside corrected latency metrics.
-5. Connect BER to a documented end-to-end receiver.
+1. Add training-set-size and model-size ablations against the learned LMMSE.
+2. Add pilot-pattern ablations.
+3. Measure memory use and operation count alongside corrected latency metrics.
+4. Connect BER to a documented end-to-end receiver.
 
 ## References
 

@@ -8,6 +8,10 @@ experiment script. Avoid committing large sweeps, model checkpoints, or
 intermediate arrays. Small, meaningful tables or figures may be committed later
 when they support a reviewed report and their provenance is documented.
 
-Committed neural results: `grid-neural-comparison-v2-ood*` (three tables and one figure), the
-three-seed test on unseen channels without retraining. Provenance and limits are
+Committed neural results, each with three tables and one figure over three seeds:
+
+- `grid-neural-comparison-v2-sweep*`: trained and tested on the same TDL profile;
+- `grid-neural-comparison-v2-ood*`: tested on unseen channels without retraining.
+
+Provenance and limits are
 in [`docs/current-status.md`](../docs/current-status.md).

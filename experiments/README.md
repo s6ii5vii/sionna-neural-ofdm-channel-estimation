@@ -33,5 +33,4 @@ minimum mean squared error) baseline built from mismatched channel statistics an
 one whose covariance is learned from the CNN's training data. It uses the same
 `run-experiment.py` and `run-sweep.py` entry points. `run-ood.py` trains once per
 seed and scores the conditions in the config's `ood` block without retraining;
-its three-seed results are in `docs/current-status.md`. The v2 sweep has not been
-run yet.
+the three-seed sweep and `run-ood.py` results are in `docs/current-status.md`.

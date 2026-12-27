@@ -74,7 +74,6 @@ integration) because they require Sionna 2.x, PyTorch, and ideally a GPU
 
 Planned:
 
-- the v2 sweep that retrains on each TDL (tapped delay line) profile;
 - controlled neural architecture and dataset-size ablations;
 - BER (bit error rate) evaluation through an end-to-end link;
 - runtime and parameter-count reporting.
@@ -269,6 +268,19 @@ python experiments/grid-neural-comparison-v2/run-sweep.py
 Training one CNN takes a few minutes on a CPU. Scoring is slower because of
 Sionna's LMMSE and needs about 8 GB of memory, so do not score several seeds at
 once on a small machine.
+
+### Sweep: trained and tested on the same profile
+
+Mean NMSE at 5 dB over three seeds:
+
+| Trained and tested on | LS-lin | LMMSE, true statistics | LMMSE, mismatched | LMMSE, learned | CNN |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TDL-A, 5 dB | 0.1979 | 0.0406 | 0.1515 | 0.0363 | 0.0497 |
+| TDL-B, 5 dB | 0.1955 | 0.0400 | 0.1197 | 0.0367 | 0.0496 |
+| TDL-C, 5 dB | 0.1953 | 0.0411 | 0.0851 | 0.0374 | 0.0493 |
+
+The learned LMMSE beats the CNN on every profile, SNR, and seed. The CNN beats
+LS-lin everywhere.
 
 ### Test on unseen channels without retraining
 

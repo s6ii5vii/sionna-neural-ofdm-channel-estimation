@@ -14,10 +14,10 @@ configured TDL (tapped delay line) channel covariance structure.
 
 The current result should be framed as a validated robustness result across the
 tested TDL (tapped delay line) profiles, not yet as a universal wireless-channel
-claim. On the harder v2 setup, an out-of-distribution test without retraining
-shows that an LMMSE with a covariance learned from the CNN's own training data
-beats the CNN in matched conditions, while the CNN copes better with a much longer
-delay spread. See "Grid Comparison v2" below.
+claim. On the harder v2 setup, an LMMSE with a covariance learned from the CNN's
+own training data beats the CNN on TDL-A, TDL-B, and TDL-C when training and test
+channels match. Without retraining, the CNN copes better with a much longer delay
+spread. See "Grid Comparison v2" below.
 
 ## What Works Now
 
@@ -142,8 +142,7 @@ It exposes:
 
 ## What Is Not Proven Yet
 
-- The v2 out-of-distribution results cover one training channel; the v2 sweep
-  that retrains on TDL-A/B/C has not been run.
+- The v2 out-of-distribution results cover one training channel (TDL-A).
 - The v1 CNN trains at one dataset-generation SNR (signal-to-noise ratio).
 - BER (bit error rate) is implemented as a metric utility but is not connected
   to a documented end-to-end OFDM (orthogonal frequency-division multiplexing)
@@ -178,6 +177,44 @@ LMMSE (linear minimum mean squared error) baseline now uses the new class when
 it is available and falls back to the old one on Sionna 2.0.x. On a 200-sample
 CPU check, v1 and v2 baseline NMSE was identical under Sionna 2.0.1 and 2.2.0.
 The supported range is `sionna>=2.0,<2.3`.
+
+### Sweep results: trained and tested on the same profile
+
+One CNN and one learned LMMSE per profile and seed, at 300 ns and 200 Hz. Mean
+NMSE over three seeds:
+
+| Trained and tested on | LS-lin | LMMSE, true statistics | LMMSE, mismatched | LMMSE, learned | CNN |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TDL-A, -5 dB | 1.9734 | 0.1803 | 0.2950 | 0.1710 | 0.2518 |
+| TDL-A, 0 dB | 0.6245 | 0.0906 | 0.2018 | 0.0839 | 0.1134 |
+| TDL-A, 5 dB | 0.1979 | 0.0406 | 0.1515 | 0.0363 | 0.0497 |
+| TDL-A, 10 dB | 0.0630 | 0.0168 | 0.1215 | 0.0146 | 0.0207 |
+| TDL-A, 15 dB | 0.0203 | 0.0064 | 0.1002 | 0.0056 | 0.0088 |
+| TDL-B, -5 dB | 1.9511 | 0.1929 | 0.2737 | 0.1857 | 0.2513 |
+| TDL-B, 0 dB | 0.6173 | 0.0922 | 0.1758 | 0.0870 | 0.1132 |
+| TDL-B, 5 dB | 0.1955 | 0.0400 | 0.1197 | 0.0367 | 0.0496 |
+| TDL-B, 10 dB | 0.0621 | 0.0160 | 0.0907 | 0.0143 | 0.0205 |
+| TDL-B, 15 dB | 0.0200 | 0.0059 | 0.0744 | 0.0053 | 0.0088 |
+| TDL-C, -5 dB | 1.9460 | 0.1657 | 0.2169 | 0.1613 | 0.2298 |
+| TDL-C, 0 dB | 0.6159 | 0.0848 | 0.1228 | 0.0805 | 0.1059 |
+| TDL-C, 5 dB | 0.1953 | 0.0411 | 0.0851 | 0.0374 | 0.0493 |
+| TDL-C, 10 dB | 0.0623 | 0.0182 | 0.0691 | 0.0158 | 0.0215 |
+| TDL-C, 15 dB | 0.0203 | 0.0074 | 0.0607 | 0.0062 | 0.0095 |
+
+- The learned LMMSE beats the CNN on every profile, SNR, and seed (45 of 45). The
+  CNN's mean NMSE is 30% to 65% higher.
+- The CNN beats LS-lin everywhere, by 53% to 88%. It beats the mismatched LMMSE in
+  14 of 15 profile/SNR pairs, losing on TDL-C at -5 dB.
+- Retraining barely helps the CNN on TDL-B: at 5 dB it scores 0.0496, against
+  0.0498 for the CNN trained on TDL-A. The learned LMMSE improves from 0.0517 to
+  0.0367. This suggests the CNN makes little use of profile-specific statistics.
+
+Files: `results/tables/grid-neural-comparison-v2-sweep*-v1.csv` and
+`results/figures/grid-neural-comparison-v2-sweep-v1-nmse.png` (the `-v1` suffix is the sweep output
+format, not the experiment version). Provenance: code at commit `19524e4`, seeds
+42, 43, and 44, 1,000 evaluation samples per SNR, on the same CPU software versions
+as below. The TDL-A runs agree with the in-distribution results below: the
+baselines are identical and the retrained CNNs are within 2.1%.
 
 ### Out-of-distribution results
 
@@ -245,10 +282,10 @@ were scored again from their saved checkpoints. Repeating the in-distribution
 condition for seed 42 that way reproduced its original values. The figure's
 legend was moved afterwards; its data is unchanged.
 
-Limits of this result:
+Limits of the v2 results:
 
-- One training channel (TDL-A, 300 ns, 200 Hz) and three seeds. The v2 sweep
-  that retrains on TDL-A/B/C has not been run.
+- Three seeds only, and the out-of-distribution test uses one training channel
+  (TDL-A, 300 ns, 200 Hz).
 - Sionna's true-statistics LMMSE interpolates one grid dimension at a time, so it
   is not a strict lower bound. The learned LMMSE uses the joint time-frequency
   covariance, which is a likely reason it scores slightly better in-distribution.
@@ -259,8 +296,7 @@ Limits of this result:
 
 ## Next Step
 
-1. Run the v2 sweep, which retrains on TDL-A/B/C with three seeds.
-2. Run ablations on training-set size and model size against error and latency.
+1. Run ablations on training-set size and model size against error and latency.
    The learned LMMSE is the baseline to beat.
-3. Optionally add uncoded BER (bit error rate).
-4. Finish the background and references in `docs/report.md`.
+2. Optionally add uncoded BER (bit error rate).
+3. Finish the background and references in `docs/report.md`.
