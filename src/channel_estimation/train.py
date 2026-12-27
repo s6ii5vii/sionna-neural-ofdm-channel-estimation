@@ -75,6 +75,30 @@ def _generate_dataset_from_config(config: dict[str, Any], dataset_path: Path) ->
     print(f"generated grid dataset at {dataset_path}")
 
 
+def ensure_dataset(config: dict[str, Any]) -> Path:
+    """Generate the configured dataset if it is missing or stale; return its path."""
+    training = config["training"]
+    dataset_path = resolve_path(config, training["dataset-path"])
+    expected_metadata = (
+        grid_dataset_metadata(config)
+        if training.get("dataset-generation") and "num-subcarriers" in config["experiment"]
+        else None
+    )
+    regenerate = not dataset_path.is_file()
+    if not regenerate and expected_metadata is not None:
+        existing = load_npz_dataset(dataset_path)
+        existing_metadata = dataset_metadata(existing)
+        regenerate = (
+            existing_metadata is None
+            or existing_metadata.get("fingerprint") != expected_metadata["fingerprint"]
+        )
+        if regenerate:
+            print(f"dataset metadata changed; regenerating {dataset_path}")
+    if regenerate:
+        _generate_dataset_from_config(config, dataset_path)
+    return dataset_path
+
+
 def _build_model(data: dict[str, Any], training: dict[str, Any]) -> Any:
     """Choose the flat MLP or the grid CNN based on the dataset rank."""
     rank = np.asarray(data["x_train"]).ndim
@@ -266,24 +290,7 @@ def train_model(config: dict[str, Any]) -> Path:
             "requirements.txt."
         ) from exc
 
-    dataset_path = resolve_path(config, training["dataset-path"])
-    expected_metadata = (
-        grid_dataset_metadata(config)
-        if training.get("dataset-generation") and "num-subcarriers" in config["experiment"]
-        else None
-    )
-    regenerate = not dataset_path.is_file()
-    if not regenerate and expected_metadata is not None:
-        existing = load_npz_dataset(dataset_path)
-        existing_metadata = dataset_metadata(existing)
-        regenerate = (
-            existing_metadata is None
-            or existing_metadata.get("fingerprint") != expected_metadata["fingerprint"]
-        )
-        if regenerate:
-            print(f"dataset metadata changed; regenerating {dataset_path}")
-    if regenerate:
-        _generate_dataset_from_config(config, dataset_path)
+    dataset_path = ensure_dataset(config)
     data = load_npz_dataset(dataset_path)
 
     model_seed = int(training.get("model-seed", 42))

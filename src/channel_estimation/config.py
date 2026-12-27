@@ -105,6 +105,10 @@ def validate_config(config: Mapping[str, Any]) -> None:
     if ood is not None:
         _validate_ood_config(config, ood)
 
+    ablation = config.get("ablation")
+    if ablation is not None:
+        _validate_ablation_config(config, ablation)
+
 
 _SHARED_ARCHITECTURE_DEFAULTS = {"dilations": None, "residual": False, "snr-input": False}
 
@@ -206,6 +210,32 @@ def _validate_ood_config(config: Mapping[str, Any], ood: object) -> None:
             validate_config(shifted)
         except ConfigError as exc:
             raise ConfigError(f"'ood.conditions.{name}': {exc}") from exc
+
+
+def _validate_ablation_config(config: Mapping[str, Any], ablation: object) -> None:
+    """Validate the training-set and model sizes compared by the ablation."""
+    if not isinstance(ablation, Mapping) or set(ablation) != {"train-samples", "filters"}:
+        raise ConfigError("'ablation' must set only 'train-samples' and 'filters'.")
+    training = config.get("training")
+    if (
+        not isinstance(training, Mapping)
+        or not isinstance(training.get("dataset-generation"), Mapping)
+        or not isinstance(config.get("neural"), Mapping)
+    ):
+        raise ConfigError(
+            "'ablation' needs 'training.dataset-generation' and 'neural' blocks."
+        )
+    for key, sizes in ablation.items():
+        if (
+            not isinstance(sizes, list)
+            or not sizes
+            or any(
+                not isinstance(size, int) or isinstance(size, bool) or size <= 0
+                for size in sizes
+            )
+            or len(set(sizes)) != len(sizes)
+        ):
+            raise ConfigError(f"'ablation.{key}' must list distinct positive integers.")
 
 
 def _validate_lmmse_assumed(assumed: object) -> None:

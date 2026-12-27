@@ -142,7 +142,9 @@ def _neural_input_grid(
     raise ValueError("neural.input-source must be 'received', 'ls-nn', or 'ls-lin'.")
 
 
-def evaluate_grid_baselines(config: dict[str, Any]) -> list[dict[str, float | int | str]]:
+def evaluate_grid_baselines(
+    config: dict[str, Any], *, sionna_lmmse: bool = True
+) -> list[dict[str, float | int | str]]:
     """Evaluate grid channel estimators across SNR on a full resource grid.
 
     for each configured SNR this simulates a batch on the ofdm resource grid and
@@ -150,7 +152,8 @@ def evaluate_grid_baselines(config: dict[str, Any]) -> list[dict[str, float | in
     interpolation, reporting NMSE against the true frequency-domain channel. if
     the config includes a ``neural`` block referencing a trained checkpoint, the
     convolutional grid estimator is scored at the same SNRs so all three curves
-    land on one plot.
+    land on one plot. ``sionna_lmmse=False`` skips the slow sionna LMMSE rows
+    (``lmmse`` and ``lmmse-mismatched``), which do not depend on training data.
 
     requires the ml stack (Sionna 2.x, which uses PyTorch); ``sionna_ofdm`` is
     imported lazily.
@@ -167,7 +170,9 @@ def evaluate_grid_baselines(config: dict[str, Any]) -> list[dict[str, float | in
     experiment = config["experiment"]
     spec = GridSpec.from_experiment(experiment)
     assumed = experiment.get("lmmse-assumed")
-    mismatched_spec = assumed_channel_spec(spec, assumed) if assumed else None
+    mismatched_spec = (
+        assumed_channel_spec(spec, assumed) if assumed and sionna_lmmse else None
+    )
     num_samples = experiment["num-samples"]
     seed = experiment["random-seed"]
 
@@ -202,7 +207,7 @@ def evaluate_grid_baselines(config: dict[str, Any]) -> list[dict[str, float | in
                     "num-samples": int(num_samples),
                 }
             )
-        if spec.channel_kind.startswith("tdl-"):
+        if sionna_lmmse and spec.channel_kind.startswith("tdl-"):
             h_hat_lmmse = grid_lmmse_estimate(y, no, resource_grid, spec)
             rows.append(
                 {

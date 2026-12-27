@@ -18,6 +18,9 @@
 #
 # the ood block lists test conditions scored without retraining (ood.py). each
 # one overrides only the named channel settings.
+#
+# the ablation block lists the training-set sizes (grids in the train split) and
+# CNN widths compared by ablation.py. each list is varied on its own.
 experiment:
   name: grid-neural-comparison-v2
   description: Harder grid comparison of LS (least-squares) interpolation, true-statistics and mismatched LMMSE (linear minimum mean squared error), and a small CNN (convolutional neural network) trained across SNR.
@@ -78,6 +81,10 @@ ood:
     doppler-400hz: {max-doppler-hz: 400}
     delay-1000ns-doppler-400hz: {delay-spread-ns: 1000, max-doppler-hz: 400}
     snr-outside-training: {snr-db: [-10, 20, 25]}
+
+ablation:
+  train-samples: [50, 150, 500, 1500, 5600]
+  filters: [8, 16, 32, 64]
 
 output:
   figures-dir: results/figures

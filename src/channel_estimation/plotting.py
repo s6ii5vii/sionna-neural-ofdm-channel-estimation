@@ -37,6 +37,59 @@ def save_nmse_comparison(
     return path
 
 
+def save_nmse_ablation(
+    summary_rows: Sequence[Mapping[str, object]],
+    output_path: str | Path,
+    *,
+    title: str = "NMSE vs training-set and model size",
+) -> Path:
+    """Save mean NMSE against training-set size and CNN size, one row per axis.
+
+    ``summary_rows`` is the output of ``ablation.summarize_ablation_rows``.
+    each panel column is one SNR.
+    """
+    import matplotlib.pyplot as plt
+
+    if not summary_rows:
+        raise ValueError("summary_rows must contain at least one row.")
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    axes_info = (
+        ("train-samples", "num-train", "Training grids"),
+        ("filters", "parameter-count", "CNN parameters"),
+    )
+    snrs = sorted({float(row["snr-db"]) for row in summary_rows})
+    estimators = sorted({str(row["estimator"]) for row in summary_rows})
+    figure, axes = plt.subplots(
+        2, len(snrs), figsize=(3.6 * len(snrs), 7), squeeze=False, sharey="col"
+    )
+    for row_axes, (ablation, x_key, x_label) in zip(axes, axes_info):
+        for axis, snr in zip(row_axes, snrs):
+            for estimator in estimators:
+                points = sorted(
+                    (float(r[x_key]), float(r["nmse-mean"]), float(r["nmse-std"]))
+                    for r in summary_rows
+                    if r["ablation"] == ablation
+                    and r["estimator"] == estimator
+                    and float(r["snr-db"]) == snr
+                )
+                x, y, spread = zip(*points)
+                axis.errorbar(x, y, yerr=spread, marker="o", capsize=3, label=estimator)
+            axis.set_xscale("log")
+            axis.set_yscale("log")
+            axis.set_xlabel(x_label)
+            axis.set_title(f"{snr:g} dB")
+            axis.grid(True, which="both", alpha=0.35)
+        row_axes[0].set_ylabel("NMSE")
+    figure.suptitle(title)
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    figure.tight_layout(rect=(0, 0.05, 1, 1))
+    figure.legend(handles, labels, loc="lower center", ncols=len(labels))
+    figure.savefig(path, dpi=160)
+    plt.close(figure)
+    return path
+
+
 def save_nmse_sweep_comparison(
     summary_rows: Sequence[Mapping[str, object]],
     output_path: str | Path,
