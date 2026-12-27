@@ -74,9 +74,7 @@ integration) because they require Sionna 2.x, PyTorch, and ideally a GPU
 
 Planned:
 
-- validating the harder v2 grid comparison (sparse pilots, mobility, SNR-range
-  training, mismatched LMMSE (linear minimum mean squared error)) on a GPU;
-- out-of-distribution robustness sweeps without retraining;
+- the v2 sweep that retrains on each TDL (tapped delay line) profile;
 - controlled neural architecture and dataset-size ablations;
 - BER (bit error rate) evaluation through an end-to-end link;
 - runtime and parameter-count reporting.
@@ -255,6 +253,9 @@ identical. v2 changes:
   adds an `lmmse-mismatched` estimator whose covariances come from assumed
   statistics (TDL-A, 100 ns, no mobility) rather than the true channel. The
   true-statistics `lmmse` row is still reported.
+- **Learned LMMSE:** `lmmse-learned: true` adds an estimator whose covariance is
+  estimated from the CNN's own training channels, so both learned methods see the
+  same data.
 
 All new options default to the v1 behavior, so v1 configs, datasets, and
 checkpoints are unchanged. Run it like v1:
@@ -265,8 +266,39 @@ python experiments/grid-neural-comparison-v2/run-experiment.py
 python experiments/grid-neural-comparison-v2/run-sweep.py
 ```
 
-v2 has only been smoke-tested on a small CPU run. It has no validated results
-yet; run it on a GPU before interpreting any numbers.
+Training one CNN takes a few minutes on a CPU. Scoring is slower because of
+Sionna's LMMSE and needs about 8 GB of memory, so do not score several seeds at
+once on a small machine.
+
+### Test on unseen channels without retraining
+
+```bash
+python experiments/grid-neural-comparison-v2/run-ood.py --seeds 42 43 44
+```
+
+This trains one CNN per seed on TDL-A (300 ns, 200 Hz), then scores it under the
+conditions in the config's `ood` block. Mean NMSE at 5 dB over three seeds:
+
+| Test condition (no retraining) | LS-lin | LMMSE, true statistics | LMMSE, mismatched | LMMSE, learned | CNN |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| in-distribution, 5 dB | 0.1979 | 0.0406 | 0.1515 | 0.0363 | 0.0498 |
+| profile-tdl-b, 5 dB | 0.1955 | 0.0400 | 0.1197 | 0.0517 | 0.0498 |
+| profile-tdl-c, 5 dB | 0.1953 | 0.0411 | 0.0851 | 0.0558 | 0.0523 |
+| delay-100ns, 5 dB | 0.1980 | 0.0218 | 0.0312 | 0.0458 | 0.0460 |
+| delay-1000ns, 5 dB | 0.2358 | 0.0631 | 0.3519 | 0.2401 | 0.1786 |
+| doppler-0hz, 5 dB | 0.1977 | 0.0323 | 0.1383 | 0.0333 | 0.0448 |
+| doppler-400hz, 5 dB | 0.1994 | 0.0466 | 0.1903 | 0.0459 | 0.0645 |
+| delay-1000ns-doppler-400hz, 5 dB | 0.2365 | 0.0720 | 0.3822 | 0.2653 | 0.1919 |
+
+With the same training data, the learned LMMSE beats the CNN at every SNR when the
+test channel matches training. The CNN is more robust when the delay spread is
+much longer than in training, but at 10 and 15 dB plain LS-lin beats both there.
+The CNN also loses to the learned LMMSE at SNRs outside its training range.
+
+![NMSE under channel shift](results/figures/grid-neural-comparison-v2-ood-nmse.png)
+
+All SNRs, provenance, and limits are in
+[`docs/current-status.md`](docs/current-status.md).
 
 ## Inspect or regenerate the dataset
 
@@ -322,6 +354,9 @@ mapping and boundaries.
   remains stronger.
 - LMMSE now uses a covariance matrix estimated from channel realizations; it is
   only as good as that covariance assumption and the data it is estimated from.
+- The grid simulation applies the channel in the frequency domain, so it does not
+  model inter-symbol interference from paths longer than the cyclic prefix. This
+  matters most for the 1000 ns delay-spread test.
 - BER (bit error rate) is implemented as a metric utility but is not yet
   connected to an end-to-end coded OFDM (orthogonal frequency-division
   multiplexing) receiver.

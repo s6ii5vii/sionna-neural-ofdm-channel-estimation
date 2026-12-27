@@ -1,6 +1,6 @@
 # Current Project Status
 
-Last updated: 2026-11-09
+Last updated: 2026-12-27
 
 ## Summary
 
@@ -14,8 +14,10 @@ configured TDL (tapped delay line) channel covariance structure.
 
 The current result should be framed as a validated robustness result across the
 tested TDL (tapped delay line) profiles, not yet as a universal wireless-channel
-claim. The next evidence target is out-of-distribution evaluation without
-retraining.
+claim. On the harder v2 setup, an out-of-distribution test without retraining
+shows that an LMMSE with a covariance learned from the CNN's own training data
+beats the CNN in matched conditions, while the CNN copes better with a much longer
+delay spread. See "Grid Comparison v2" below.
 
 ## What Works Now
 
@@ -140,9 +142,9 @@ It exposes:
 
 ## What Is Not Proven Yet
 
-- The CNN has not yet been evaluated as an out-of-distribution estimator without
-  retraining.
-- The current CNN trains at one dataset-generation SNR (signal-to-noise ratio).
+- The v2 out-of-distribution results cover one training channel; the v2 sweep
+  that retrains on TDL-A/B/C has not been run.
+- The v1 CNN trains at one dataset-generation SNR (signal-to-noise ratio).
 - BER (bit error rate) is implemented as a metric utility but is not connected
   to a documented end-to-end OFDM (orthogonal frequency-division multiplexing)
   decision path.
@@ -151,10 +153,10 @@ It exposes:
 - LMMSE (linear minimum mean squared error) should continue to be described as
   model-informed, not resource equivalent to the CNN.
 
-## In Progress: Grid Comparison v2
+## Grid Comparison v2
 
-`experiments/grid-neural-comparison-v2/` is implemented and unit-tested, but
-not yet validated on a GPU. It addresses the main weaknesses of the v1 setup:
+`experiments/grid-neural-comparison-v2/` addresses the main weaknesses of the v1
+setup:
 
 - v1's channel is nearly flat (100 ns delay spread over about 2.2 MHz) and
   static, and pilots fill every subcarrier of the pilot symbols, so the task is
@@ -167,8 +169,9 @@ not yet validated on a GPU. It addresses the main weaknesses of the v1 setup:
   convolutions (33x33), a residual output, SNR input, and training across
   -5 to 15 dB.
 - v2 adds an `lmmse-mismatched` baseline whose covariances assume TDL-A, 100 ns,
-  and no mobility. This is the comparison where a learned estimator can
-  realistically be competitive.
+  and no mobility.
+- v2 also adds an `lmmse-learned` baseline whose covariance is estimated from the
+  CNN's own training channels. It is the like-for-like comparison for the CNN.
 
 Sionna 2.1 replaced `LMMSEInterpolator` with `LMMSEChannelEstimator`. The grid
 LMMSE (linear minimum mean squared error) baseline now uses the new class when
@@ -176,11 +179,88 @@ it is available and falls back to the old one on Sionna 2.0.x. On a 200-sample
 CPU check, v1 and v2 baseline NMSE was identical under Sionna 2.0.1 and 2.2.0.
 The supported range is `sionna>=2.0,<2.3`.
 
+### Out-of-distribution results
+
+One CNN per seed was trained on TDL-A, 300 ns, 200 Hz, -5 to 15 dB, then tested
+under nine conditions without retraining. `lmmse-learned` was fitted once on the
+same data. Mean NMSE over three seeds:
+
+| Test condition (no retraining) | LS-lin | LMMSE, true statistics | LMMSE, mismatched | LMMSE, learned | CNN |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| in-distribution, -5 dB | 1.9734 | 0.1803 | 0.2950 | 0.1710 | 0.2523 |
+| in-distribution, 5 dB | 0.1979 | 0.0406 | 0.1515 | 0.0363 | 0.0498 |
+| in-distribution, 15 dB | 0.0203 | 0.0064 | 0.1002 | 0.0056 | 0.0088 |
+| profile-tdl-b, -5 dB | 1.9511 | 0.1929 | 0.2737 | 0.2547 | 0.2504 |
+| profile-tdl-b, 5 dB | 0.1955 | 0.0400 | 0.1197 | 0.0517 | 0.0498 |
+| profile-tdl-b, 15 dB | 0.0200 | 0.0059 | 0.0744 | 0.0072 | 0.0087 |
+| profile-tdl-c, -5 dB | 1.9460 | 0.1657 | 0.2169 | 0.2215 | 0.2380 |
+| profile-tdl-c, 5 dB | 0.1953 | 0.0411 | 0.0851 | 0.0558 | 0.0523 |
+| profile-tdl-c, 15 dB | 0.0203 | 0.0074 | 0.0607 | 0.0168 | 0.0114 |
+| delay-100ns, -5 dB | 1.9791 | 0.1155 | 0.1186 | 0.2188 | 0.2226 |
+| delay-100ns, 5 dB | 0.1980 | 0.0218 | 0.0312 | 0.0458 | 0.0460 |
+| delay-100ns, 15 dB | 0.0199 | 0.0033 | 0.0175 | 0.0063 | 0.0083 |
+| delay-1000ns, -5 dB | 2.0234 | 0.2486 | 0.6601 | 0.5502 | 0.4000 |
+| delay-1000ns, 5 dB | 0.2358 | 0.0631 | 0.3519 | 0.2401 | 0.1786 |
+| delay-1000ns, 15 dB | 0.0572 | 0.0110 | 0.2657 | 0.1773 | 0.1090 |
+| doppler-0hz, -5 dB | 1.9729 | 0.1683 | 0.2830 | 0.1616 | 0.2407 |
+| doppler-0hz, 5 dB | 0.1977 | 0.0323 | 0.1383 | 0.0333 | 0.0448 |
+| doppler-0hz, 15 dB | 0.0202 | 0.0041 | 0.0863 | 0.0051 | 0.0076 |
+| doppler-400hz, -5 dB | 1.9778 | 0.2002 | 0.3304 | 0.1983 | 0.2864 |
+| doppler-400hz, 5 dB | 0.1994 | 0.0466 | 0.1903 | 0.0459 | 0.0645 |
+| doppler-400hz, 15 dB | 0.0216 | 0.0071 | 0.1407 | 0.0080 | 0.0128 |
+| delay-1000ns-doppler-400hz, -5 dB | 2.0200 | 0.2715 | 0.6792 | 0.5750 | 0.4283 |
+| delay-1000ns-doppler-400hz, 5 dB | 0.2365 | 0.0720 | 0.3822 | 0.2653 | 0.1919 |
+| delay-1000ns-doppler-400hz, 15 dB | 0.0583 | 0.0121 | 0.2987 | 0.1848 | 0.1137 |
+| snr-outside-training, -10 dB | 6.2390 | 0.3165 | 0.4633 | 0.3086 | 0.6165 |
+| snr-outside-training, 20 dB | 0.0068 | 0.0023 | 0.0828 | 0.0021 | 0.0048 |
+| snr-outside-training, 25 dB | 0.0026 | 0.0008 | 0.0709 | 0.0008 | 0.0040 |
+
+- **Same channel as training:** the learned-covariance LMMSE beats the CNN at
+  every SNR. The CNN's NMSE is 36% to 56% higher, although both use the same
+  training data. The CNN still beats LS-lin (by 57% to 87%) and the mismatched
+  LMMSE (by 14% to 91%).
+- **Doppler of 0 or 400 Hz:** same ranking; the learned LMMSE stays ahead.
+- **TDL-B, TDL-C, or 100 ns delay spread:** the CNN and the learned LMMSE are
+  close, and which one wins depends on the SNR. The clearest CNN lead is TDL-C at
+  15 dB (0.0114 against 0.0168). At 100 ns the mismatched LMMSE, whose
+  assumptions are then nearly right, beats both up to 5 dB.
+- **1000 ns delay spread:** the CNN beats the learned LMMSE at every SNR, by 26%
+  to 39%, but both degrade badly. Plain LS-lin beats both at 10 and 15 dB.
+- **SNR outside -5 to 15 dB:** the learned LMMSE wins. The CNN is twice as bad at
+  -10 dB, and at 25 dB it loses even to LS-lin.
+- **Overall:** the CNN beats the learned LMMSE in 18 of 43 condition/SNR pairs and
+  never beats the true-statistics LMMSE.
+
+The defensible claim is narrow: with the same training data, a linear estimator
+with a learned covariance is better when test conditions match training, and the
+CNN is more robust when the delay spread is much longer than in training.
+
+Full tables (including 0 and 10 dB, LS-nn, and standard deviations) are in
+`results/tables/grid-neural-comparison-v2-ood*.csv`; the figure is `results/figures/grid-neural-comparison-v2-ood-nmse.png`.
+
+Provenance: code at commit `cae96d8`, seeds 42, 43, and 44, 1,000 evaluation
+samples per SNR, CPU, Python 3.12.3, Sionna 2.2.1, PyTorch 2.16.0, NumPy 2.2.6.
+Seeds 43 and 44 ran out of memory when three seeds were scored at once, so they
+were scored again from their saved checkpoints. Repeating the in-distribution
+condition for seed 42 that way reproduced its original values. The figure's
+legend was moved afterwards; its data is unchanged.
+
+Limits of this result:
+
+- One training channel (TDL-A, 300 ns, 200 Hz) and three seeds. The v2 sweep
+  that retrains on TDL-A/B/C has not been run.
+- Sionna's true-statistics LMMSE interpolates one grid dimension at a time, so it
+  is not a strict lower bound. The learned LMMSE uses the joint time-frequency
+  covariance, which is a likely reason it scores slightly better in-distribution.
+- The simulation applies the channel in the frequency domain, so it does not model
+  inter-symbol interference. The longest TDL-A path is about 2.9 us at 300 ns and
+  9.7 us at 1000 ns, longer than the 1.4 us cyclic prefix. A real receiver would
+  have extra interference in those cases.
+
 ## Next Step
 
-Run the v2 training, comparison, and TDL-A/B/C sweep on a GPU and record the
-results here. After that, evaluate out-of-distribution behavior without retraining. Reason: the completed
-robustness sweep retrained a CNN (convolutional neural network) for each TDL
-(tapped delay line) channel profile, so the next harder question is whether a
-CNN trained on one profile or SNR (signal-to-noise ratio) range still helps when
-the channel model, mobility, delay spread, or SNR distribution shifts.
+1. Run the v2 sweep, which retrains on TDL-A/B/C with three seeds.
+2. Run ablations on training-set size and model size against error and latency.
+   The learned LMMSE is the baseline to beat.
+3. Optionally add uncoded BER (bit error rate).
+4. Finish the background and references in `docs/report.md`.

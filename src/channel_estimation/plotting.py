@@ -83,11 +83,24 @@ def save_nmse_sweep_comparison(
         axis.set_ylabel("NMSE")
         axis.set_title(channel_model.upper())
         axis.grid(True, which="both", alpha=0.35)
-        axis.legend()
     for axis in list(axes.flat)[len(channel_models):]:
         axis.set_visible(False)
     figure.suptitle(title)
-    figure.tight_layout()
+    # one shared legend below the panels, so it never covers a curve.
+    handles: dict[str, object] = {}
+    for axis in axes.flat:
+        for handle, label in zip(*axis.get_legend_handles_labels()):
+            handles.setdefault(label, handle)
+    legend_columns = min(3 * columns, len(handles))
+    legend_rows = math.ceil(len(handles) / legend_columns)
+    legend_height = 0.2 + 0.2 * legend_rows  # inches
+    figure.tight_layout(rect=(0, legend_height / (4 * rows), 1, 1))
+    figure.legend(
+        list(handles.values()),
+        list(handles),
+        loc="lower center",
+        ncols=legend_columns,
+    )
     figure.savefig(path, dpi=160)
     plt.close(figure)
     return path

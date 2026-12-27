@@ -29,6 +29,9 @@ error), and a channel-specific comparison figure under `results/`.
 wider, frequency-selective, time-varying channel, pilots on every 4th
 subcarrier, a CNN trained across -5 to 15 dB with SNR (signal-to-noise ratio)
 input, dilated convolutions, and a residual output, plus an LMMSE (linear
-minimum mean squared error) baseline built from mismatched channel statistics.
-It uses the same `run-experiment.py` and `run-sweep.py` entry points. It has not
-been validated on a GPU yet.
+minimum mean squared error) baseline built from mismatched channel statistics and
+one whose covariance is learned from the CNN's training data. It uses the same
+`run-experiment.py` and `run-sweep.py` entry points. `run-ood.py` trains once per
+seed and scores the conditions in the config's `ood` block without retraining;
+its three-seed results are in `docs/current-status.md`. The v2 sweep has not been
+run yet.
