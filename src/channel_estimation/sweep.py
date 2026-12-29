@@ -16,7 +16,9 @@ from .train import train_model
 
 
 DEFAULT_CHANNEL_MODELS = ("tdl-a", "tdl-b", "tdl-c")
-DEFAULT_SEEDS = (42, 43, 44)
+# grid generation seeds batch ``i`` with ``random-seed + i``, so seeds must differ
+# by more than the number of batches for their training channels to be independent.
+DEFAULT_SEEDS = (42, 1042, 2042)
 MODEL_SEED_OFFSET = 50_000
 EVALUATION_SEED_OFFSET = 100_000
 

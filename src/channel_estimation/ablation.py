@@ -22,12 +22,8 @@ from .config import load_config, resolve_path
 from .dataset import load_npz_dataset, save_npz_dataset
 from .evaluate import evaluate_grid_baselines, write_metrics_table
 from .plotting import save_nmse_ablation
-from .sweep import build_sweep_config
+from .sweep import DEFAULT_SEEDS, build_sweep_config
 from .train import ensure_dataset, train_model
-
-# grid generation seeds batch ``i`` with ``random-seed + i``, so seeds must differ
-# by more than the number of batches for their training channels to be independent.
-DEFAULT_ABLATION_SEEDS = (42, 1042, 2042)
 
 Row = dict[str, Any]
 
@@ -165,7 +161,7 @@ def write_ablation_outputs(
 
 
 def run_ablation(
-    config_path: str | Path, *, seeds: Iterable[int] = DEFAULT_ABLATION_SEEDS
+    config_path: str | Path, *, seeds: Iterable[int] = DEFAULT_SEEDS
 ) -> dict[str, Path]:
     """Run every ablation point for every seed."""
     base_config = load_config(config_path)
@@ -191,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:
         "--seeds",
         type=int,
         nargs="+",
-        default=list(DEFAULT_ABLATION_SEEDS),
+        default=list(DEFAULT_SEEDS),
         help="Random seeds; space them by more than the number of dataset batches.",
     )
     args = parser.parse_args(argv)

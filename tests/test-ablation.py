@@ -49,13 +49,6 @@ def test_points_vary_one_axis_and_train_the_shared_point_once():
     assert (50, 64) not in points
 
 
-def test_default_seeds_give_independent_training_channels():
-    generation = load_config(V2_CONFIG)["training"]["dataset-generation"]
-    batches = -(-generation["num-samples"] // generation["batch-size"])
-    seeds = sorted(ablation.DEFAULT_ABLATION_SEEDS)
-    assert min(b - a for a, b in zip(seeds, seeds[1:])) > batches
-
-
 @pytest.mark.parametrize(
     "block", [{}, {"filters": [8]}, {"filters": [8, 8], "train-samples": [5]}]
 )

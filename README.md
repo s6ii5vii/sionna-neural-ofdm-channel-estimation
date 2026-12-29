@@ -217,7 +217,7 @@ seeds with:
 python experiments/grid-neural-comparison-v1/run-sweep.py \
   experiments/grid-neural-comparison-v1/config.yaml \
   --channel-models tdl-a,tdl-b,tdl-c \
-  --seeds 42,43,44
+  --seeds 42,1042,2042
 ```
 
 The sweep retrains each CNN (convolutional neural network) for its channel/seed
@@ -283,7 +283,7 @@ LS-lin everywhere.
 ### Test on unseen channels without retraining
 
 ```bash
-python experiments/grid-neural-comparison-v2/run-ood.py --seeds 42 43 44
+python experiments/grid-neural-comparison-v2/run-ood.py --seeds 42 1042 2042
 ```
 
 This trains one CNN per seed on TDL-A (300 ns, 200 Hz), then scores it under the
