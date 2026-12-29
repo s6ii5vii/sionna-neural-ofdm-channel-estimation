@@ -120,23 +120,23 @@ Mean NMSE over three seeds:
 
 | Trained and tested on | LS-lin | LMMSE, true statistics | LMMSE, mismatched | LMMSE, learned | CNN |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| TDL-A, -5 dB | 1.9734 | 0.1803 | 0.2950 | 0.1710 | 0.2518 |
-| TDL-A, 5 dB | 0.1979 | 0.0406 | 0.1515 | 0.0363 | 0.0497 |
-| TDL-A, 15 dB | 0.0203 | 0.0064 | 0.1002 | 0.0056 | 0.0088 |
-| TDL-B, -5 dB | 1.9511 | 0.1929 | 0.2737 | 0.1857 | 0.2513 |
-| TDL-B, 5 dB | 0.1955 | 0.0400 | 0.1197 | 0.0367 | 0.0496 |
-| TDL-B, 15 dB | 0.0200 | 0.0059 | 0.0744 | 0.0053 | 0.0088 |
-| TDL-C, -5 dB | 1.9460 | 0.1657 | 0.2169 | 0.1613 | 0.2298 |
-| TDL-C, 5 dB | 0.1953 | 0.0411 | 0.0851 | 0.0374 | 0.0493 |
-| TDL-C, 15 dB | 0.0203 | 0.0074 | 0.0607 | 0.0062 | 0.0095 |
+| TDL-A, -5 dB | 2.0117 | 0.1834 | 0.2977 | 0.1745 | 0.2588 |
+| TDL-A, 5 dB | 0.2017 | 0.0416 | 0.1530 | 0.0372 | 0.0507 |
+| TDL-A, 15 dB | 0.0207 | 0.0066 | 0.1016 | 0.0057 | 0.0090 |
+| TDL-B, -5 dB | 2.0093 | 0.2006 | 0.2823 | 0.1925 | 0.2619 |
+| TDL-B, 5 dB | 0.2013 | 0.0414 | 0.1238 | 0.0379 | 0.0509 |
+| TDL-B, 15 dB | 0.0206 | 0.0061 | 0.0770 | 0.0055 | 0.0090 |
+| TDL-C, -5 dB | 1.9964 | 0.1700 | 0.2200 | 0.1650 | 0.2345 |
+| TDL-C, 5 dB | 0.2004 | 0.0422 | 0.0871 | 0.0383 | 0.0503 |
+| TDL-C, 15 dB | 0.0208 | 0.0075 | 0.0622 | 0.0063 | 0.0096 |
 
 - The learned LMMSE beats the CNN on every profile, SNR, and seed (45 of 45). The
-  CNN's mean NMSE is 30% to 65% higher.
-- The CNN beats LS-lin everywhere, by 53% to 88%. It beats the mismatched LMMSE in
+  CNN's mean NMSE is 30% to 64% higher.
+- The CNN beats LS-lin everywhere, by 54% to 88%. It beats the mismatched LMMSE in
   14 of 15 profile/SNR pairs, losing on TDL-C at -5 dB.
-- Retraining barely helps the CNN on TDL-B: at 5 dB it scores 0.0496, against
-  0.0498 for the CNN trained on TDL-A. The learned LMMSE improves from 0.0517 to
-  0.0367. This suggests the CNN makes little use of profile-specific statistics.
+- Retraining barely helps the CNN on TDL-B: at 5 dB it scores 0.0509, against
+  0.0512 for the CNN trained on TDL-A. The learned LMMSE improves from 0.0535 to
+  0.0379. This suggests the CNN makes little use of profile-specific statistics.
 
 ### Out-of-distribution evaluation (v2)
 
@@ -144,26 +144,26 @@ Mean NMSE at 5 dB over three seeds:
 
 | Test condition (no retraining) | LS-lin | LMMSE, true statistics | LMMSE, mismatched | LMMSE, learned | CNN |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| in-distribution, 5 dB | 0.1979 | 0.0406 | 0.1515 | 0.0363 | 0.0498 |
-| profile-tdl-b, 5 dB | 0.1955 | 0.0400 | 0.1197 | 0.0517 | 0.0498 |
-| profile-tdl-c, 5 dB | 0.1953 | 0.0411 | 0.0851 | 0.0558 | 0.0523 |
-| delay-100ns, 5 dB | 0.1980 | 0.0218 | 0.0312 | 0.0458 | 0.0460 |
-| delay-1000ns, 5 dB | 0.2358 | 0.0631 | 0.3519 | 0.2401 | 0.1786 |
-| doppler-0hz, 5 dB | 0.1977 | 0.0323 | 0.1383 | 0.0333 | 0.0448 |
-| doppler-400hz, 5 dB | 0.1994 | 0.0466 | 0.1903 | 0.0459 | 0.0645 |
-| delay-1000ns-doppler-400hz, 5 dB | 0.2365 | 0.0720 | 0.3822 | 0.2653 | 0.1919 |
+| in-distribution, 5 dB | 0.2017 | 0.0416 | 0.1530 | 0.0372 | 0.0507 |
+| profile-tdl-b, 5 dB | 0.2013 | 0.0414 | 0.1238 | 0.0535 | 0.0512 |
+| profile-tdl-c, 5 dB | 0.2004 | 0.0422 | 0.0871 | 0.0571 | 0.0536 |
+| delay-100ns, 5 dB | 0.2022 | 0.0227 | 0.0324 | 0.0473 | 0.0473 |
+| delay-1000ns, 5 dB | 0.2361 | 0.0631 | 0.3462 | 0.2384 | 0.1790 |
+| doppler-0hz, 5 dB | 0.2003 | 0.0330 | 0.1386 | 0.0339 | 0.0453 |
+| doppler-400hz, 5 dB | 0.2037 | 0.0477 | 0.1936 | 0.0470 | 0.0660 |
+| delay-1000ns-doppler-400hz, 5 dB | 0.2379 | 0.0724 | 0.3795 | 0.2650 | 0.1935 |
 
 - **Same channel as training:** the learned-covariance LMMSE beats the CNN at
-  every SNR. The CNN's NMSE is 36% to 56% higher, although both use the same
-  training data. The CNN still beats LS-lin (by 57% to 87%) and the mismatched
-  LMMSE (by 14% to 91%).
+  every SNR. The CNN's NMSE is 35% to 58% higher, although both use the same
+  training data. The CNN still beats LS-lin (by 56% to 87%) and the mismatched
+  LMMSE (by 13% to 91%).
 - **Doppler of 0 or 400 Hz:** same ranking; the learned LMMSE stays ahead.
 - **TDL-B, TDL-C, or 100 ns delay spread:** the CNN and the learned LMMSE are
   close, and which one wins depends on the SNR. The clearest CNN lead is TDL-C at
-  15 dB (0.0114 against 0.0168). At 100 ns the mismatched LMMSE, whose
+  15 dB (0.0118 against 0.0171). At 100 ns the mismatched LMMSE, whose
   assumptions are then nearly right, beats both up to 5 dB.
-- **1000 ns delay spread:** the CNN beats the learned LMMSE at every SNR, by 26%
-  to 39%, but both degrade badly. Plain LS-lin beats both at 10 and 15 dB.
+- **1000 ns delay spread:** the CNN beats the learned LMMSE at every SNR, by 25%
+  to 38%, but both degrade badly. Plain LS-lin beats both at 10 and 15 dB.
 - **SNR outside -5 to 15 dB:** the learned LMMSE wins. The CNN is twice as bad at
   -10 dB, and at 25 dB it loses even to LS-lin.
 - **Overall:** the CNN beats the learned LMMSE in 18 of 43 condition/SNR pairs and
@@ -237,11 +237,10 @@ SNR, the grid LMMSE (linear minimum mean squared error) benchmark assumes
 knowledge of the configured TDL (tapped delay line) profile, and no end-to-end
 BER (bit error rate) receiver is connected yet.
 
-The v1 sweep, v2 sweep, and out-of-distribution runs used seeds 42, 43, and 44, whose
-training channels almost completely overlap. No test data leaked into training and
-the averages are valid, but the seed-to-seed spread is understated. The size tests
-use independent training channels and confirm the TDL-A ranking; the other results
-have not been repeated. Details are in [`current-status.md`](current-status.md).
+The v1 sweep used seeds 42, 43, and 44, whose training channels almost completely
+overlap. No test data leaked into training and the averages are valid, but the
+seed-to-seed spread is understated. All v2 results use seeds with independent training
+channels. Details are in [`current-status.md`](current-status.md).
 
 For the v2 results:
 
@@ -257,10 +256,9 @@ For the v2 results:
 
 ## Future work
 
-1. Repeat the v2 sweep and out-of-distribution runs with independent seeds.
-2. Add pilot-pattern ablations.
-3. Measure latency and memory use on a constrained device.
-4. Connect BER to a documented end-to-end receiver.
+1. Add pilot-pattern ablations.
+2. Measure latency and memory use on a constrained device.
+3. Connect BER to a documented end-to-end receiver.
 
 ## References
 

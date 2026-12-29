@@ -37,6 +37,6 @@ seed and scores the conditions in the config's `ood` block without retraining;
 times the CNN and the learned LMMSE on one CPU thread. All results are in
 `docs/current-status.md`.
 
-Space seeds by at least 1,000 (for example `--seeds 42 1042 2042`). Generation adds
-the batch index to the seed, so neighbouring seeds such as 42 and 43, the sweep's
-default, share most of their training channels.
+Space seeds by at least 1,000, as the defaults (42, 1042, 2042) do. Generation adds
+the batch index to the seed, so neighbouring seeds such as 42 and 43 share most of
+their training channels.

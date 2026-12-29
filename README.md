@@ -273,9 +273,9 @@ Mean NMSE at 5 dB over three seeds:
 
 | Trained and tested on | LS-lin | LMMSE, true statistics | LMMSE, mismatched | LMMSE, learned | CNN |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| TDL-A, 5 dB | 0.1979 | 0.0406 | 0.1515 | 0.0363 | 0.0497 |
-| TDL-B, 5 dB | 0.1955 | 0.0400 | 0.1197 | 0.0367 | 0.0496 |
-| TDL-C, 5 dB | 0.1953 | 0.0411 | 0.0851 | 0.0374 | 0.0493 |
+| TDL-A, 5 dB | 0.2017 | 0.0416 | 0.1530 | 0.0372 | 0.0507 |
+| TDL-B, 5 dB | 0.2013 | 0.0414 | 0.1238 | 0.0379 | 0.0509 |
+| TDL-C, 5 dB | 0.2004 | 0.0422 | 0.0871 | 0.0383 | 0.0503 |
 
 The learned LMMSE beats the CNN on every profile, SNR, and seed. The CNN beats
 LS-lin everywhere.
@@ -291,14 +291,14 @@ conditions in the config's `ood` block. Mean NMSE at 5 dB over three seeds:
 
 | Test condition (no retraining) | LS-lin | LMMSE, true statistics | LMMSE, mismatched | LMMSE, learned | CNN |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| in-distribution, 5 dB | 0.1979 | 0.0406 | 0.1515 | 0.0363 | 0.0498 |
-| profile-tdl-b, 5 dB | 0.1955 | 0.0400 | 0.1197 | 0.0517 | 0.0498 |
-| profile-tdl-c, 5 dB | 0.1953 | 0.0411 | 0.0851 | 0.0558 | 0.0523 |
-| delay-100ns, 5 dB | 0.1980 | 0.0218 | 0.0312 | 0.0458 | 0.0460 |
-| delay-1000ns, 5 dB | 0.2358 | 0.0631 | 0.3519 | 0.2401 | 0.1786 |
-| doppler-0hz, 5 dB | 0.1977 | 0.0323 | 0.1383 | 0.0333 | 0.0448 |
-| doppler-400hz, 5 dB | 0.1994 | 0.0466 | 0.1903 | 0.0459 | 0.0645 |
-| delay-1000ns-doppler-400hz, 5 dB | 0.2365 | 0.0720 | 0.3822 | 0.2653 | 0.1919 |
+| in-distribution, 5 dB | 0.2017 | 0.0416 | 0.1530 | 0.0372 | 0.0507 |
+| profile-tdl-b, 5 dB | 0.2013 | 0.0414 | 0.1238 | 0.0535 | 0.0512 |
+| profile-tdl-c, 5 dB | 0.2004 | 0.0422 | 0.0871 | 0.0571 | 0.0536 |
+| delay-100ns, 5 dB | 0.2022 | 0.0227 | 0.0324 | 0.0473 | 0.0473 |
+| delay-1000ns, 5 dB | 0.2361 | 0.0631 | 0.3462 | 0.2384 | 0.1790 |
+| doppler-0hz, 5 dB | 0.2003 | 0.0330 | 0.1386 | 0.0339 | 0.0453 |
+| doppler-400hz, 5 dB | 0.2037 | 0.0477 | 0.1936 | 0.0470 | 0.0660 |
+| delay-1000ns-doppler-400hz, 5 dB | 0.2379 | 0.0724 | 0.3795 | 0.2650 | 0.1935 |
 
 With the same training data, the learned LMMSE beats the CNN at every SNR when the
 test channel matches training. The CNN is more robust when the delay spread is
@@ -396,9 +396,9 @@ mapping and boundaries.
 - The grid simulation applies the channel in the frequency domain, so it does not
   model inter-symbol interference from paths longer than the cyclic prefix. This
   matters most for the 1000 ns delay-spread test.
-- The v1 sweep, v2 sweep, and unseen-channel results use seeds 42, 43, and 44, whose
-  training channels almost completely overlap. The averages are valid, but the
-  seed-to-seed spread is understated. The size tests use independent seeds.
+- The v1 sweep used seeds 42, 43, and 44, whose training channels almost completely
+  overlap. The averages are valid, but the seed-to-seed spread is understated. All v2
+  results use independent seeds.
 - BER (bit error rate) is implemented as a metric utility but is not yet
   connected to an end-to-end coded OFDM (orthogonal frequency-division
   multiplexing) receiver.

@@ -1,6 +1,6 @@
 # Current Project Status
 
-Last updated: 2026-12-27
+Last updated: 2026-12-29
 
 ## Summary
 
@@ -188,36 +188,36 @@ NMSE over three seeds:
 
 | Trained and tested on | LS-lin | LMMSE, true statistics | LMMSE, mismatched | LMMSE, learned | CNN |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| TDL-A, -5 dB | 1.9734 | 0.1803 | 0.2950 | 0.1710 | 0.2518 |
-| TDL-A, 0 dB | 0.6245 | 0.0906 | 0.2018 | 0.0839 | 0.1134 |
-| TDL-A, 5 dB | 0.1979 | 0.0406 | 0.1515 | 0.0363 | 0.0497 |
-| TDL-A, 10 dB | 0.0630 | 0.0168 | 0.1215 | 0.0146 | 0.0207 |
-| TDL-A, 15 dB | 0.0203 | 0.0064 | 0.1002 | 0.0056 | 0.0088 |
-| TDL-B, -5 dB | 1.9511 | 0.1929 | 0.2737 | 0.1857 | 0.2513 |
-| TDL-B, 0 dB | 0.6173 | 0.0922 | 0.1758 | 0.0870 | 0.1132 |
-| TDL-B, 5 dB | 0.1955 | 0.0400 | 0.1197 | 0.0367 | 0.0496 |
-| TDL-B, 10 dB | 0.0621 | 0.0160 | 0.0907 | 0.0143 | 0.0205 |
-| TDL-B, 15 dB | 0.0200 | 0.0059 | 0.0744 | 0.0053 | 0.0088 |
-| TDL-C, -5 dB | 1.9460 | 0.1657 | 0.2169 | 0.1613 | 0.2298 |
-| TDL-C, 0 dB | 0.6159 | 0.0848 | 0.1228 | 0.0805 | 0.1059 |
-| TDL-C, 5 dB | 0.1953 | 0.0411 | 0.0851 | 0.0374 | 0.0493 |
-| TDL-C, 10 dB | 0.0623 | 0.0182 | 0.0691 | 0.0158 | 0.0215 |
-| TDL-C, 15 dB | 0.0203 | 0.0074 | 0.0607 | 0.0062 | 0.0095 |
+| TDL-A, -5 dB | 2.0117 | 0.1834 | 0.2977 | 0.1745 | 0.2588 |
+| TDL-A, 0 dB | 0.6366 | 0.0925 | 0.2036 | 0.0859 | 0.1158 |
+| TDL-A, 5 dB | 0.2017 | 0.0416 | 0.1530 | 0.0372 | 0.0507 |
+| TDL-A, 10 dB | 0.0642 | 0.0171 | 0.1229 | 0.0149 | 0.0210 |
+| TDL-A, 15 dB | 0.0207 | 0.0066 | 0.1016 | 0.0057 | 0.0090 |
+| TDL-B, -5 dB | 2.0093 | 0.2006 | 0.2823 | 0.1925 | 0.2619 |
+| TDL-B, 0 dB | 0.6357 | 0.0956 | 0.1816 | 0.0901 | 0.1169 |
+| TDL-B, 5 dB | 0.2013 | 0.0414 | 0.1238 | 0.0379 | 0.0509 |
+| TDL-B, 10 dB | 0.0640 | 0.0166 | 0.0938 | 0.0148 | 0.0210 |
+| TDL-B, 15 dB | 0.0206 | 0.0061 | 0.0770 | 0.0055 | 0.0090 |
+| TDL-C, -5 dB | 1.9964 | 0.1700 | 0.2200 | 0.1650 | 0.2345 |
+| TDL-C, 0 dB | 0.6319 | 0.0871 | 0.1254 | 0.0825 | 0.1083 |
+| TDL-C, 5 dB | 0.2004 | 0.0422 | 0.0871 | 0.0383 | 0.0503 |
+| TDL-C, 10 dB | 0.0639 | 0.0187 | 0.0708 | 0.0161 | 0.0221 |
+| TDL-C, 15 dB | 0.0208 | 0.0075 | 0.0622 | 0.0063 | 0.0096 |
 
 - The learned LMMSE beats the CNN on every profile, SNR, and seed (45 of 45). The
-  CNN's mean NMSE is 30% to 65% higher.
-- The CNN beats LS-lin everywhere, by 53% to 88%. It beats the mismatched LMMSE in
+  CNN's mean NMSE is 30% to 64% higher.
+- The CNN beats LS-lin everywhere, by 54% to 88%. It beats the mismatched LMMSE in
   14 of 15 profile/SNR pairs, losing on TDL-C at -5 dB.
-- Retraining barely helps the CNN on TDL-B: at 5 dB it scores 0.0496, against
-  0.0498 for the CNN trained on TDL-A. The learned LMMSE improves from 0.0517 to
-  0.0367. This suggests the CNN makes little use of profile-specific statistics.
+- Retraining barely helps the CNN on TDL-B: at 5 dB it scores 0.0509, against
+  0.0512 for the CNN trained on TDL-A. The learned LMMSE improves from 0.0535 to
+  0.0379. This suggests the CNN makes little use of profile-specific statistics.
 
 Files: `results/tables/grid-neural-comparison-v2-sweep*-v1.csv` and
 `results/figures/grid-neural-comparison-v2-sweep-v1-nmse.png` (the `-v1` suffix is the sweep output
-format, not the experiment version). Provenance: code at commit `19524e4`, seeds
-42, 43, and 44, 1,000 evaluation samples per SNR, on the same CPU software versions
-as below. The TDL-A runs agree with the in-distribution results below: the
-baselines are identical and the retrained CNNs are within 2.1%.
+format, not the experiment version). Provenance: seed 42 at
+commit `19524e4`, seeds 1042 and 2042 at `4ae1708`, 1,000 evaluation samples per SNR,
+on the same CPU software versions as below. The TDL-A runs match the in-distribution results below, apart from the
+seed-42 CNN, which was trained separately and is within 0.7%.
 
 ### Out-of-distribution results
 
@@ -227,45 +227,45 @@ same data. Mean NMSE over three seeds:
 
 | Test condition (no retraining) | LS-lin | LMMSE, true statistics | LMMSE, mismatched | LMMSE, learned | CNN |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| in-distribution, -5 dB | 1.9734 | 0.1803 | 0.2950 | 0.1710 | 0.2523 |
-| in-distribution, 5 dB | 0.1979 | 0.0406 | 0.1515 | 0.0363 | 0.0498 |
-| in-distribution, 15 dB | 0.0203 | 0.0064 | 0.1002 | 0.0056 | 0.0088 |
-| profile-tdl-b, -5 dB | 1.9511 | 0.1929 | 0.2737 | 0.2547 | 0.2504 |
-| profile-tdl-b, 5 dB | 0.1955 | 0.0400 | 0.1197 | 0.0517 | 0.0498 |
-| profile-tdl-b, 15 dB | 0.0200 | 0.0059 | 0.0744 | 0.0072 | 0.0087 |
-| profile-tdl-c, -5 dB | 1.9460 | 0.1657 | 0.2169 | 0.2215 | 0.2380 |
-| profile-tdl-c, 5 dB | 0.1953 | 0.0411 | 0.0851 | 0.0558 | 0.0523 |
-| profile-tdl-c, 15 dB | 0.0203 | 0.0074 | 0.0607 | 0.0168 | 0.0114 |
-| delay-100ns, -5 dB | 1.9791 | 0.1155 | 0.1186 | 0.2188 | 0.2226 |
-| delay-100ns, 5 dB | 0.1980 | 0.0218 | 0.0312 | 0.0458 | 0.0460 |
-| delay-100ns, 15 dB | 0.0199 | 0.0033 | 0.0175 | 0.0063 | 0.0083 |
-| delay-1000ns, -5 dB | 2.0234 | 0.2486 | 0.6601 | 0.5502 | 0.4000 |
-| delay-1000ns, 5 dB | 0.2358 | 0.0631 | 0.3519 | 0.2401 | 0.1786 |
-| delay-1000ns, 15 dB | 0.0572 | 0.0110 | 0.2657 | 0.1773 | 0.1090 |
-| doppler-0hz, -5 dB | 1.9729 | 0.1683 | 0.2830 | 0.1616 | 0.2407 |
-| doppler-0hz, 5 dB | 0.1977 | 0.0323 | 0.1383 | 0.0333 | 0.0448 |
-| doppler-0hz, 15 dB | 0.0202 | 0.0041 | 0.0863 | 0.0051 | 0.0076 |
-| doppler-400hz, -5 dB | 1.9778 | 0.2002 | 0.3304 | 0.1983 | 0.2864 |
-| doppler-400hz, 5 dB | 0.1994 | 0.0466 | 0.1903 | 0.0459 | 0.0645 |
-| doppler-400hz, 15 dB | 0.0216 | 0.0071 | 0.1407 | 0.0080 | 0.0128 |
-| delay-1000ns-doppler-400hz, -5 dB | 2.0200 | 0.2715 | 0.6792 | 0.5750 | 0.4283 |
-| delay-1000ns-doppler-400hz, 5 dB | 0.2365 | 0.0720 | 0.3822 | 0.2653 | 0.1919 |
-| delay-1000ns-doppler-400hz, 15 dB | 0.0583 | 0.0121 | 0.2987 | 0.1848 | 0.1137 |
-| snr-outside-training, -10 dB | 6.2390 | 0.3165 | 0.4633 | 0.3086 | 0.6165 |
-| snr-outside-training, 20 dB | 0.0068 | 0.0023 | 0.0828 | 0.0021 | 0.0048 |
-| snr-outside-training, 25 dB | 0.0026 | 0.0008 | 0.0709 | 0.0008 | 0.0040 |
+| in-distribution, -5 dB | 2.0117 | 0.1834 | 0.2977 | 0.1745 | 0.2588 |
+| in-distribution, 5 dB | 0.2017 | 0.0416 | 0.1530 | 0.0372 | 0.0507 |
+| in-distribution, 15 dB | 0.0207 | 0.0066 | 0.1016 | 0.0057 | 0.0090 |
+| profile-tdl-b, -5 dB | 2.0093 | 0.2006 | 0.2823 | 0.2632 | 0.2598 |
+| profile-tdl-b, 5 dB | 0.2013 | 0.0414 | 0.1238 | 0.0535 | 0.0512 |
+| profile-tdl-b, 15 dB | 0.0206 | 0.0061 | 0.0770 | 0.0074 | 0.0091 |
+| profile-tdl-c, -5 dB | 1.9964 | 0.1700 | 0.2200 | 0.2267 | 0.2452 |
+| profile-tdl-c, 5 dB | 0.2004 | 0.0422 | 0.0871 | 0.0571 | 0.0536 |
+| profile-tdl-c, 15 dB | 0.0208 | 0.0075 | 0.0622 | 0.0171 | 0.0118 |
+| delay-100ns, -5 dB | 2.0214 | 0.1199 | 0.1229 | 0.2246 | 0.2311 |
+| delay-100ns, 5 dB | 0.2022 | 0.0227 | 0.0324 | 0.0473 | 0.0473 |
+| delay-100ns, 15 dB | 0.0203 | 0.0034 | 0.0180 | 0.0065 | 0.0085 |
+| delay-1000ns, -5 dB | 2.0267 | 0.2475 | 0.6584 | 0.5561 | 0.4030 |
+| delay-1000ns, 5 dB | 0.2361 | 0.0631 | 0.3462 | 0.2384 | 0.1790 |
+| delay-1000ns, 15 dB | 0.0571 | 0.0110 | 0.2613 | 0.1743 | 0.1080 |
+| doppler-0hz, -5 dB | 1.9987 | 0.1704 | 0.2842 | 0.1640 | 0.2454 |
+| doppler-0hz, 5 dB | 0.2003 | 0.0330 | 0.1386 | 0.0339 | 0.0453 |
+| doppler-0hz, 15 dB | 0.0205 | 0.0042 | 0.0867 | 0.0052 | 0.0078 |
+| doppler-400hz, -5 dB | 2.0212 | 0.2040 | 0.3350 | 0.2030 | 0.2945 |
+| doppler-400hz, 5 dB | 0.2037 | 0.0477 | 0.1936 | 0.0470 | 0.0660 |
+| doppler-400hz, 15 dB | 0.0220 | 0.0073 | 0.1438 | 0.0081 | 0.0132 |
+| delay-1000ns-doppler-400hz, -5 dB | 2.0327 | 0.2718 | 0.6805 | 0.5814 | 0.4339 |
+| delay-1000ns-doppler-400hz, 5 dB | 0.2379 | 0.0724 | 0.3795 | 0.2650 | 0.1935 |
+| delay-1000ns-doppler-400hz, 15 dB | 0.0584 | 0.0122 | 0.2968 | 0.1829 | 0.1132 |
+| snr-outside-training, -10 dB | 6.3604 | 0.3217 | 0.4678 | 0.3137 | 0.6463 |
+| snr-outside-training, 20 dB | 0.0070 | 0.0024 | 0.0841 | 0.0021 | 0.0049 |
+| snr-outside-training, 25 dB | 0.0026 | 0.0008 | 0.0722 | 0.0008 | 0.0036 |
 
 - **Same channel as training:** the learned-covariance LMMSE beats the CNN at
-  every SNR. The CNN's NMSE is 36% to 56% higher, although both use the same
-  training data. The CNN still beats LS-lin (by 57% to 87%) and the mismatched
-  LMMSE (by 14% to 91%).
+  every SNR. The CNN's NMSE is 35% to 58% higher, although both use the same
+  training data. The CNN still beats LS-lin (by 56% to 87%) and the mismatched
+  LMMSE (by 13% to 91%).
 - **Doppler of 0 or 400 Hz:** same ranking; the learned LMMSE stays ahead.
 - **TDL-B, TDL-C, or 100 ns delay spread:** the CNN and the learned LMMSE are
   close, and which one wins depends on the SNR. The clearest CNN lead is TDL-C at
-  15 dB (0.0114 against 0.0168). At 100 ns the mismatched LMMSE, whose
+  15 dB (0.0118 against 0.0171). At 100 ns the mismatched LMMSE, whose
   assumptions are then nearly right, beats both up to 5 dB.
-- **1000 ns delay spread:** the CNN beats the learned LMMSE at every SNR, by 26%
-  to 39%, but both degrade badly. Plain LS-lin beats both at 10 and 15 dB.
+- **1000 ns delay spread:** the CNN beats the learned LMMSE at every SNR, by 25%
+  to 38%, but both degrade badly. Plain LS-lin beats both at 10 and 15 dB.
 - **SNR outside -5 to 15 dB:** the learned LMMSE wins. The CNN is twice as bad at
   -10 dB, and at 25 dB it loses even to LS-lin.
 - **Overall:** the CNN beats the learned LMMSE in 18 of 43 condition/SNR pairs and
@@ -278,12 +278,11 @@ CNN is more robust when the delay spread is much longer than in training.
 Full tables (including 0 and 10 dB, LS-nn, and standard deviations) are in
 `results/tables/grid-neural-comparison-v2-ood*.csv`; the figure is `results/figures/grid-neural-comparison-v2-ood-nmse.png`.
 
-Provenance: code at commit `cae96d8`, seeds 42, 43, and 44, 1,000 evaluation
-samples per SNR, CPU, Python 3.12.3, Sionna 2.2.1, PyTorch 2.16.0, NumPy 2.2.6.
-Seeds 43 and 44 ran out of memory when three seeds were scored at once, so they
-were scored again from their saved checkpoints. Repeating the in-distribution
-condition for seed 42 that way reproduced its original values. The figure's
-legend was moved afterwards; its data is unchanged.
+Provenance: seed 42 at commit `cae96d8`, seeds 1042 and 2042 at `4ae1708`, 1,000
+evaluation samples per SNR, CPU, Python 3.12.3, Sionna 2.2.1, PyTorch 2.16.0, NumPy
+2.2.6. Seeds 1042 and 2042 were trained first and scored afterwards from their saved
+checkpoints, here and in the sweep. Score one seed at a time: each needs about 8 GB
+of memory.
 
 ### Training-set and model size
 
@@ -344,10 +343,10 @@ at commit `8c2602a`, seeds 42, 1042, and 2042, 1,000 evaluation samples per SNR,
 the same CPU software versions as above. The seed-42 baselines at full size are
 identical to the sweep's and the CNN is within 0.7%.
 
-### Seed overlap in the earlier results
+### Seed overlap in the v1 sweep
 
-The seeds used for the v1 sweep, v2 sweep, and out-of-distribution results (42, 43,
-and 44) do not give independent training data. Generation seeds batch `i` with
+The seeds used for the v1 sweep, and at first for the v2 sweep and out-of-distribution
+test (42, 43, and 44), do not give independent training data. Generation seeds batch `i` with
 `random-seed + i`, so neighbouring seeds share almost all their training and
 validation channels, shifted by one batch. This was checked directly on the v2 TDL-A
 data; the v1 sweep used the same seeding scheme and seeds. What differs between
@@ -355,15 +354,15 @@ those runs is the pairing of channels with SNRs in v2, the model
 initialisation, and the evaluation channels.
 
 - No test data leaked into training: evaluation uses separate seeds, starting at
-  100042. The reported averages are valid.
-- The seed-to-seed spread is understated, so "wins on every seed" is weaker evidence
+  100042. The v1 averages are valid.
+- The v1 seed-to-seed spread is understated, so "wins on every seed" is weaker evidence
   than three independent repeats.
-- The size tests use seeds 42, 1042, and 2042, whose training channels are
-  independent. On TDL-A at full size they give the same ranking and similar averages
-  (at 5 dB: learned LMMSE 0.0372 against 0.0363, CNN 0.0507 against 0.0497). The
-  CNN's standard deviation is 1.4 to 3.3 times larger, a rough figure from three runs.
-- TDL-B, TDL-C, and the out-of-distribution results have not been repeated with
-  independent seeds. Space new seeds by at least 1,000.
+- All v2 results above now use seeds 42, 1042, and 2042, whose training channels are
+  independent. Seeds 43 and 44 were replaced in the sweep and the out-of-distribution
+  test. The averages moved by less than 5% (8% for the CNN at 25 dB), and no
+  ranking of averages between the CNN and another estimator changed: the CNN still beats the learned LMMSE in the same 18
+  of 43 out-of-distribution pairs.
+- The v1 sweep has not been repeated. Space new seeds by at least 1,000.
 
 Limits of the v2 results:
 
@@ -380,6 +379,4 @@ Limits of the v2 results:
 ## Next Step
 
 1. Finish the background and references in `docs/report.md`.
-2. Optionally repeat the v2 sweep and out-of-distribution runs with independent
-   seeds (42, 1042, 2042).
-3. Optionally add uncoded BER (bit error rate).
+2. Optionally add uncoded BER (bit error rate).
