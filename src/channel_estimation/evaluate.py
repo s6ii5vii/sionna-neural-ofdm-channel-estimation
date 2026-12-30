@@ -1,4 +1,4 @@
-"""Configuration-driven evaluation for implemented baselines."""
+"""Configuration-driven evaluation of the classical and neural estimators."""
 
 from __future__ import annotations
 
@@ -14,45 +14,11 @@ from .baselines import (
     grid_lmmse_estimate,
     grid_ls_estimate,
     learned_grid_lmmse_estimate,
-    least_squares_estimate,
 )
 from .config import load_config, resolve_path
 from .dataset import complex_to_features, features_to_complex, load_npz_dataset
 from .metrics import normalized_mean_squared_error
-from .ofdm import (
-    generate_pilot_symbols,
-    generate_rayleigh_channel,
-    pilot_indices,
-    simulate_pilot_observations,
-)
 from .plotting import save_nmse_comparison
-
-
-def evaluate_ls(config: dict[str, Any]) -> list[dict[str, float | int]]:
-    """Evaluate LS estimation across configured SNR values."""
-    experiment = config["experiment"]
-    rng = np.random.default_rng(experiment["random-seed"])
-    num_samples = experiment["num-samples"]
-    num_subcarriers = experiment["num-pilots"]
-    pilot_density = experiment.get("pilot-density", 1.0)
-    indices = pilot_indices(num_subcarriers, pilot_density)
-    channels = generate_rayleigh_channel((num_samples, len(indices)), rng)
-    pilots = generate_pilot_symbols(len(indices), batch_size=num_samples)
-
-    rows = []
-    for snr_db in experiment["snr-db"]:
-        received = simulate_pilot_observations(channels, pilots, snr_db, rng)
-        estimate = least_squares_estimate(received, pilots)
-        rows.append(
-            {
-                "snr-db": float(snr_db),
-                "nmse": normalized_mean_squared_error(channels, estimate),
-                "num-samples": num_samples,
-                "num-pilots": len(indices),
-                "pilot-density": float(pilot_density),
-            }
-        )
-    return rows
 
 
 def _load_neural_estimator(config: dict[str, Any]) -> Any:
@@ -286,9 +252,7 @@ def write_metrics_table(
 def run_evaluation(config_path: str | Path) -> dict[str, Path]:
     """Run the configured experiment and persist its table and figure.
 
-    the flat pilot schema runs the NumPy least-squares sweep; the grid schema
-    (selected by a ``num-subcarriers`` experiment key) runs the Sionna grid
-    baselines and plots one NMSE curve per estimator.
+    writes one NMSE row, and plots one curve, per estimator and SNR.
     """
     config = load_config(config_path)
     output = config["output"]
@@ -296,25 +260,14 @@ def run_evaluation(config_path: str | Path) -> dict[str, Path]:
     table_path = resolve_path(config, output["tables-dir"]) / f"{name}.csv"
     figure_path = resolve_path(config, output["figures-dir"]) / f"{name}-nmse.png"
 
-    if "num-subcarriers" in config["experiment"]:
-        rows = evaluate_grid_baselines(config)
-        write_metrics_table(rows, table_path)
-        series: dict[str, tuple[list[float], list[float]]] = {}
-        for row in rows:
-            label = str(row["estimator"])
-            snr_list, nmse_list = series.setdefault(label, ([], []))
-            snr_list.append(float(row["snr-db"]))
-            nmse_list.append(float(row["nmse"]))
-        save_nmse_comparison(series, figure_path)
-        return {"table": table_path, "figure": figure_path}
-
-    rows = evaluate_ls(config)
+    rows = evaluate_grid_baselines(config)
     write_metrics_table(rows, table_path)
-    save_nmse_comparison(
-        {"ls": ([row["snr-db"] for row in rows], [row["nmse"] for row in rows])},
-        figure_path,
-        title="Least-Squares Channel Estimation",
-    )
+    series: dict[str, tuple[list[float], list[float]]] = {}
+    for row in rows:
+        snr_list, nmse_list = series.setdefault(str(row["estimator"]), ([], []))
+        snr_list.append(float(row["snr-db"]))
+        nmse_list.append(float(row["nmse"]))
+    save_nmse_comparison(series, figure_path)
     return {"table": table_path, "figure": figure_path}
 
 

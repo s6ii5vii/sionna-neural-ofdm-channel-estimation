@@ -6,19 +6,6 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 
-def bit_error_rate(reference_bits: ArrayLike, estimated_bits: ArrayLike) -> float:
-    """Return the fraction of unequal binary values."""
-    reference = np.asarray(reference_bits)
-    estimated = np.asarray(estimated_bits)
-    if reference.shape != estimated.shape:
-        raise ValueError("reference_bits and estimated_bits must have equal shapes.")
-    if reference.size == 0:
-        raise ValueError("Bit arrays must not be empty.")
-    if not np.all(np.isin(reference, (0, 1))) or not np.all(np.isin(estimated, (0, 1))):
-        raise ValueError("BER inputs must contain only 0 and 1.")
-    return float(np.mean(reference != estimated))
-
-
 def normalized_mean_squared_error(
     reference: ArrayLike,
     estimate: ArrayLike,
