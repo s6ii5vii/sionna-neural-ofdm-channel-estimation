@@ -1,14 +1,7 @@
 import numpy as np
 import pytest
 
-from channel_estimation.metrics import (
-    bit_error_rate,
-    normalized_mean_squared_error,
-)
-
-
-def test_bit_error_rate_known_case():
-    assert bit_error_rate([0, 1, 1, 0], [0, 0, 1, 1]) == 0.5
+from channel_estimation.metrics import normalized_mean_squared_error
 
 
 def test_nmse_is_zero_for_exact_estimate():

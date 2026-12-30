@@ -1,59 +1,17 @@
-# Current Project Status
+# Full results
 
-Last updated: 2026-12-29
+Complete tables, provenance, and limits for the results summarised in
+[`report.md`](report.md). NMSE (normalized mean squared error) is averaged over three
+seeds; lower is better.
 
-## Summary
+## Grid Comparison v1
 
-This project now has a working, reproducible pipeline for comparing classical
-and lightweight neural OFDM channel estimators on a Sionna resource-grid
-experiment. The latest validated notebook run shows a useful and honest result:
-the small CNN (convolutional neural network) improves substantially over LS
-(least-squares) interpolation, while covariance-informed LMMSE (linear minimum
-mean squared error) remains the strongest estimator because it uses the
-configured TDL (tapped delay line) channel covariance structure.
+TDL-A, TDL-B, and TDL-C (tapped delay line profiles), three random seeds per profile,
+and 1,000 evaluation samples per SNR (signal-to-noise ratio). The run used commit
+`df071f5cf948d01113b21b7f991bc59b68fbd99d` on a Colab GPU (graphics processing unit)
+with Sionna 2.0.1 and PyTorch 2.11.0. The raw tables were not committed.
 
-The current result should be framed as a validated robustness result across the
-tested TDL (tapped delay line) profiles, not yet as a universal wireless-channel
-claim. On the harder v2 setup, an LMMSE with a covariance learned from the CNN's
-own training data beats the CNN on TDL-A, TDL-B, and TDL-C when training and test
-channels match. Without retraining, the CNN copes better with a much longer delay
-spread. In matched conditions the learned LMMSE also wins at every
-training-set and model size tested. See "Grid Comparison v2" below.
-
-## What Works Now
-
-- NumPy Rayleigh/AWGN (additive white Gaussian noise) pilot-observation
-  simulation.
-- LS (least-squares) channel estimation for the simple pilot model.
-- NMSE (normalized mean squared error) and BER (bit error rate) metric
-  utilities.
-- NPZ (NumPy compressed archive) dataset loading, inspection, splitting, and
-  regeneration.
-- Configuration-driven experiment runners.
-- Sionna OFDM (orthogonal frequency-division multiplexing) resource-grid
-  simulation for TDL (tapped delay line) and Rayleigh channels.
-- Sionna LS (least-squares) channel estimation with nearest-neighbor and linear
-  interpolation.
-- Covariance-informed Sionna LMMSE (linear minimum mean squared error)
-  interpolation for TDL profiles.
-- Small PyTorch neural estimators, including the convolutional full-grid model.
-- Deterministic training with separate dataset, model, and evaluation seeds.
-- Repeated-seed sweep infrastructure across TDL (tapped delay line) channel
-  models.
-- Focused tests for configuration, datasets, metrics, OFDM (orthogonal
-  frequency-division multiplexing) helpers, baselines, sweep summaries, and
-  model construction where dependencies are available.
-
-## Latest Validated Result
-
-The latest notebook validation used the grid neural comparison experiment over
-TDL-A (tapped delay line A), TDL-B (tapped delay line B), and TDL-C (tapped
-delay line C), with three random seeds per channel profile and 1,000 evaluation
-samples per SNR (signal-to-noise ratio). The run used commit
-`df071f5cf948d01113b21b7f991bc59b68fbd99d` in a Colab GPU (graphics processing
-unit) environment with Sionna 2.0.1 and PyTorch 2.11.0.
-
-Mean NMSE (normalized mean squared error) pattern across three seeds:
+Mean NMSE over three seeds:
 
 | Channel | SNR (signal-to-noise ratio, dB) | LS-lin (least-squares with linear interpolation) | LMMSE (linear minimum mean squared error) | Neural CNN (convolutional neural network) |
 | --- | ---: | ---: | ---: | ---: |
@@ -73,87 +31,12 @@ Mean NMSE (normalized mean squared error) pattern across three seeds:
 | TDL-C | 10 | 0.091318 | 0.002584 | 0.012898 |
 | TDL-C | 15 | 0.028877 | 0.000907 | 0.005757 |
 
-Interpretation:
-
-- LS (least-squares) interpolation improves as SNR (signal-to-noise ratio)
-  increases, but it remains the weakest estimator family in this run.
-- The CNN (convolutional neural network) consistently beats LS-nn
-  (least-squares with nearest-neighbor interpolation) and LS-lin
-  (least-squares with linear interpolation) across all tested SNR values.
-- LMMSE (linear minimum mean squared error) is best overall because it is
-  model-informed and uses TDL (tapped delay line) covariance assumptions.
-- The CNN has a 100% win rate against LS-lin across the 15 channel/SNR
-  combinations, with mean improvement ranging from 78.75% to 87.07%.
-- The strongest defensible claim is now that the CNN is robustly useful versus
-  LS interpolation across the tested TDL-A/B/C profiles, not that it beats the
-  strongest model-informed classical benchmark.
-
-## Recent Work Completed
-
-- Fixed the Sionna LMMSE (linear minimum mean squared error) precision mismatch
-  by using single-precision TDL (tapped delay line) covariance matrices.
-- Added robustness-style unit coverage for LMMSE across multiple TDL profiles,
-  delay spreads, Doppler values, and interpolation orders.
-- Validated the local non-ML (machine learning) test suite after the LMMSE
-  changes.
-- Updated the README and living report with the current validated takeaway.
-- Ran the repeated-channel robustness sweep across TDL-A, TDL-B, and TDL-C with
-  seeds 42, 43, and 44.
-- Fixed the grid neural sweep wrapper so it accepts the package CLI (command
-  line interface) flags for channel models and seeds.
-- Pushed the latest updates to `origin/main`.
-
-Recent commits:
-
-- `c54a60a test lmmse robustness across tdl profiles`
-- `0e496a7 document validated grid comparison`
-- `df071f5 fix grid sweep colab handoff`
-
-## Verification Evidence
-
-The latest local test run completed successfully:
-
-```text
-python -m pytest
-59 passed, 3 skipped
-```
-
-The skipped tests are expected in the current local Windows environment because
-`torch` and `sionna` are not installed there. The real grid neural experiment
-and robustness sweep were run in the notebook ML (machine learning) environment
-where those dependencies are available.
-
-The Colab run also completed the full test suite:
-
-```text
-python -m pytest -q
-62 passed in 7.91s
-```
-
-The sweep CLI (command line interface) is now available:
-
-```text
-python experiments/grid-neural-comparison-v1/run-sweep.py --help
-```
-
-It exposes:
-
-- `--channel-models`
-- `--seeds`
-
-## What Is Not Proven Yet
-
-- The v2 out-of-distribution and size results cover one training channel (TDL-A).
-- The v1 sweep, v2 sweep, and out-of-distribution results use seeds whose training
-  channels overlap (see "Seed overlap" below).
-- The v1 CNN trains at one dataset-generation SNR (signal-to-noise ratio).
-- BER (bit error rate) is implemented as a metric utility but is not connected
-  to a documented end-to-end OFDM (orthogonal frequency-division multiplexing)
-  decision path.
-- Latency was measured on one server CPU thread only, not on a constrained device,
-  and memory use was not measured.
-- LMMSE (linear minimum mean squared error) should continue to be described as
-  model-informed, not resource equivalent to the CNN.
+- The CNN beats LS-lin in all 15 channel/SNR combinations, by 78.75% to 87.07% on
+  average.
+- LMMSE is best everywhere. It uses the true channel statistics, which the CNN does
+  not have.
+- The v1 CNN trains at one SNR (10 dB), and the v1 seeds share training channels (see
+  "Seed overlap in the v1 sweep").
 
 ## Grid Comparison v2
 
@@ -366,6 +249,8 @@ initialisation, and the evaluation channels.
 
 Limits of the v2 results:
 
+- Latency was measured on one server CPU thread, not a constrained device, and memory
+  use was not measured.
 - Three seeds only, and the out-of-distribution test uses one training channel
   (TDL-A, 300 ns, 200 Hz).
 - Sionna's true-statistics LMMSE interpolates one grid dimension at a time, so it
@@ -375,8 +260,3 @@ Limits of the v2 results:
   inter-symbol interference. The longest TDL-A path is about 2.9 us at 300 ns and
   9.7 us at 1000 ns, longer than the 1.4 us cyclic prefix. A real receiver would
   have extra interference in those cases.
-
-## Next Step
-
-1. Review the drafted background and references in `docs/report.md`.
-2. Optionally add uncoded BER (bit error rate).
