@@ -129,17 +129,47 @@ literature review.
 
 ## Problem setup
 
-The current implemented model is `y = h*x + n`, with independent unit-power
-Rayleigh coefficients, known non-zero pilots, and circular complex Gaussian
-noise. Complex values are represented as real/imaginary feature pairs for ML
-(machine learning).
+The task is to estimate the channel at every resource element of an OFDM (orthogonal
+frequency-division multiplexing) grid from noisy observations at the pilots. The link
+has one transmit and one receive antenna. Every estimator sees the same received grid
+and known pilots; the LMMSE estimators and the v2 CNN are also given the noise level. The main results use two setups:
+
+| Setting | Grid comparison v1 | Grid comparison v2 |
+| --- | --- | --- |
+| Grid | 72 subcarriers x 14 symbols | 144 subcarriers x 14 symbols |
+| Pilot symbols | 2 (indices 2 and 11) | 2 (indices 2 and 11) |
+| Pilots within those symbols | every subcarrier | every 4th subcarrier, plus the last |
+| Pilots per grid | 144 of 1,008 (14.3%) | 74 of 2,016 (3.7%) |
+| Channel profiles | TDL-A, TDL-B, TDL-C | TDL-A, TDL-B, TDL-C |
+| Delay spread | 100 ns | 300 ns |
+| Maximum Doppler | 0 Hz | 200 Hz (about 62 km/h) |
+| CNN training SNR | 10 dB | -5 to 15 dB |
+
+Both use 30 kHz subcarrier spacing and a 3.5 GHz carrier, and are tested from -5 to
+15 dB SNR (signal-to-noise ratio) in 5 dB steps. The out-of-distribution test also
+changes the v2 delay spread, Doppler, profile, and SNR range.
+
+The score is NMSE (normalized mean squared error) over the full grid, so it includes
+the positions between pilots. The CNN (convolutional neural network) handles complex
+values as separate real and imaginary channels.
+
+The repository also keeps an earlier, simpler NumPy model, `y = h*x + n`, with
+independent Rayleigh coefficients and an estimate only at the pilots. It is used for
+the first LS (least-squares) baseline and the small MLP (multilayer perceptron), not
+for the grid results below.
 
 ## Low-resource constraints
 
-The study will vary SNR (signal-to-noise ratio), pilot density,
-training-dataset size, model capacity, and measured inference cost. The initial
-sparse-pilot experiment evaluates only observed positions; full-grid
-reconstruction is future work.
+"Low-resource" covers four limits, which are tested to different degrees:
+
+- **Few pilots:** v2 uses 3.7% of the grid for pilots. Density was not varied on its
+  own, so its separate effect is unknown.
+- **Little training data:** the size tests use 50 to 5,600 training grids.
+- **Small models:** the CNN is tested with 8 to 64 filters, or 2,122 to 113,730
+  parameters. The main 32-filter model has 29,218, within the project's target of
+  50,000; the 64-filter model exceeds that target and is included for comparison.
+- **Limited compute:** stored values, multiplications, and running time are reported
+  for one server CPU thread. Nothing has been measured on a constrained device.
 
 ## Methods
 
