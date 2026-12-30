@@ -28,7 +28,7 @@ tests/                    unit tests
 
 ## Quickstart
 
-Python 3.11 or newer is required.
+Python 3.11, 3.12, or 3.13 is required.
 
 ```bash
 python -m venv .venv
@@ -168,7 +168,8 @@ python experiments/grid-neural-comparison-v1/run-sweep.py
 
 ## Citation
 
-There is no formal publication. Please cite the repository URL and the release version.
+There is no formal publication. Please cite the repository and the release version, using
+the details in [`CITATION.cff`](CITATION.cff).
 
 ## License
 

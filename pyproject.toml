@@ -7,7 +7,7 @@ name = "channel-estimation"
 version = "1.0.0"
 description = "Reproducible experiments for lightweight neural OFDM channel estimation."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.14"
 license = {file = "LICENSE"}
 authors = [{name = "Setor"}]
 dependencies = [
