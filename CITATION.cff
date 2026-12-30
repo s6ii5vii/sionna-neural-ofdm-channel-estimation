@@ -4,6 +4,7 @@ type: software
 title: Lightweight Neural OFDM Channel Estimation
 version: 1.0.0
 authors:
-  - name: etornam tetteh
+  - family-names: Tetteh
+    given-names: Emmanuel Etornam
 license: MIT
 repository-code: https://github.com/s6ii5vii/sionna-neural-ofdm-channel-estimation
