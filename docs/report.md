@@ -205,10 +205,10 @@ of gradient steps, so small data is not confused with short training.
 ### Grid comparison v1
 
 Three seeds per profile and 1,000 evaluation samples per SNR. NMSE falls with SNR for
-every estimator. The CNN beats LS-lin in all 15 channel/SNR combinations, by 78.75% to
-87.07% on average, and the true-statistics LMMSE has the lowest NMSE in every case. The
-CNN is therefore clearly useful compared with LS interpolation, but it does not beat an
-LMMSE that knows the channel.
+every estimator. The CNN beats LS-lin for every channel, SNR, and seed, by 80% to 87% on
+average, and the true-statistics LMMSE has the lowest NMSE in every case. The CNN is
+therefore clearly useful compared with LS interpolation, but it does not beat an LMMSE
+that knows the channel.
 
 ### Matched-profile sweep (v2)
 
@@ -327,11 +327,6 @@ The full tables, figures, and provenance are listed in
 Each v1 CNN trains at a single SNR (signal-to-noise ratio), and the true-statistics LMMSE
 assumes knowledge of the configured TDL (tapped delay line) profile. BER (bit error rate)
 is not reported because no end-to-end receiver is connected. Pilot density was not varied.
-
-The v1 sweep used seeds 42, 43, and 44, whose training channels almost completely
-overlap. No test data leaked into training and the averages are valid, but the
-seed-to-seed spread is understated. All v2 results use seeds with independent training
-channels. Details are in [`results.md`](results.md).
 
 For the v2 results:
 

@@ -8,6 +8,7 @@ needs it.
 
 Committed neural results over three seeds:
 
+- `grid-neural-comparison-v1-sweep*`: the easier v1 setup;
 - `grid-neural-comparison-v2-sweep*`: trained and tested on the same TDL profile;
 - `grid-neural-comparison-v2-ood*`: tested on unseen channels without retraining;
 - `grid-neural-comparison-v2-ablation*`: training-set and CNN size varied;
