@@ -2,23 +2,17 @@
 
 ## Abstract
 
-This living report describes an early-stage reproducible study of pilot-based
-OFDM (orthogonal frequency-division multiplexing) channel estimation under
-constrained conditions. The current codebase implements a simplified
-Rayleigh/AWGN (additive white Gaussian noise) simulation, Sionna resource-grid
-simulation, classical estimators, dataset tooling, and an intentionally small
-neural estimator. A July 2026 validation notebook shows the CNN (convolutional
-neural network) improving over LS (least-squares) interpolation across TDL-A
-(tapped delay line A), TDL-B (tapped delay line B), and TDL-C (tapped delay line
-C), while covariance-informed LMMSE (linear minimum mean squared error) remains
-the strongest estimator. Experiments evaluate whether a lightweight model offers
-useful error or robustness tradeoffs under low SNR (signal-to-noise ratio),
-sparse pilots, limited data, and compute constraints. On a harder sparse-pilot,
-mobile channel, an LMMSE whose covariance is learned from the CNN's training data
-beats the CNN in matched conditions on TDL-A, TDL-B, and TDL-C, while the CNN is
-more robust to a much longer delay spread. On TDL-A the learned-covariance LMMSE
-wins at every training-set and model size tested, and with only 50 training grids it
-still beats the largest CNN trained on 5,600.
+This report asks whether a small CNN (convolutional neural network) is a better OFDM
+(orthogonal frequency-division multiplexing) channel estimator than classical methods
+when pilots, training data, and compute are limited. It uses Sionna resource-grid
+simulations over the TDL-A, TDL-B, and TDL-C (tapped delay line) profiles. In an easy
+setup the CNN clearly beats LS (least-squares) interpolation, but an LMMSE (linear
+minimum mean squared error) estimator that knows the channel statistics is better
+still. On a harder sparse-pilot, mobile channel, an LMMSE whose covariance is learned
+from the CNN's own training data beats the CNN in matched conditions on all three
+profiles, while the CNN is more robust to a much longer delay spread. On TDL-A the
+learned-covariance LMMSE wins at every training-set and model size tested, and with
+only 50 training grids it still beats the largest CNN trained on 5,600.
 
 ## Introduction
 
@@ -153,11 +147,6 @@ The score is NMSE (normalized mean squared error) over the full grid, so it incl
 the positions between pilots. The CNN (convolutional neural network) handles complex
 values as separate real and imaginary channels.
 
-The repository also keeps an earlier, simpler NumPy model, `y = h*x + n`, with
-independent Rayleigh coefficients and an estimate only at the pilots. It is used for
-the first LS (least-squares) baseline and the small MLP (multilayer perceptron), not
-for the grid results below.
-
 ## Low-resource constraints
 
 "Low-resource" covers four limits, which are tested to different degrees:
@@ -180,35 +169,27 @@ values, pilot density, and output paths are explicit. Figures and CSV
 
 ## Baselines
 
-LS (least-squares) estimation is implemented as element-wise division by known
-non-zero pilots. LMMSE (linear minimum mean squared error) is implemented both
-for the simplified NumPy model and as a covariance-informed Sionna grid
-interpolator using the configured TDL (tapped delay line) profile. The v2
-comparison adds two more LMMSE baselines: one that assumes the wrong channel
-statistics, and one that estimates the joint time-frequency covariance from the
-CNN's own training channels.
+- **LS (least-squares):** divides the received pilots by the known pilots, then fills the
+  grid by nearest-neighbour (`ls-nn`) or linear (`ls-lin`) interpolation.
+- **LMMSE (linear minimum mean squared error), true statistics:** Sionna's grid
+  interpolator with the covariance of the configured TDL (tapped delay line) profile.
+- **LMMSE, mismatched (v2):** the same estimator, assuming the wrong channel statistics.
+- **LMMSE, learned (v2):** uses the joint time-frequency covariance estimated from the
+  CNN's own training channels.
 
 ## Neural estimator
 
-The PyTorch MLP (multilayer perceptron) flattens real/imaginary pilot features,
-applies one small hidden layer, and predicts channel features; a small CNN
-(convolutional neural network) estimates the channel across a full resource
-grid. Architecture selection, parameter counts, training protocol,
-deterministic seed policy, and best-validation checkpoint selection are
-implemented. Training-set size and CNN width are varied in the size tests; other
+The PyTorch CNN (convolutional neural network) refines the `ls-lin` estimate over the
+full grid. The v1 network has three hidden layers with a 9x9 receptive field. The v2
+network uses dilated convolutions (33x33), predicts a correction to `ls-lin`, and takes
+the SNR as an input. Seeds are fixed, and the checkpoint with the best validation loss
+is kept. Training-set size and CNN width are varied in the size tests; other
 architecture choices are not.
 
 ## Experiments
 
-The implemented baseline profile sweeps LS (least-squares) NMSE (normalized
-mean squared error) over SNR (signal-to-noise ratio). The first low-resource
-profile reduces pilot density and evaluation sample count while declaring data
-and model-size targets. The grid neural comparison evaluates LS-nn
-(least-squares with nearest-neighbor interpolation), LS-lin (least-squares with
-linear interpolation), model-informed LMMSE (linear minimum mean squared error),
-and a small CNN (convolutional neural network) on a Sionna TDL (tapped delay
-line) resource grid. Repeated-seed validation across standardized Sionna TDL
-channel profiles is implemented.
+The v1 comparison scores LS-nn, LS-lin, the true-statistics LMMSE, and the CNN over
+TDL-A, TDL-B, and TDL-C with three seeds each.
 
 The v2 sweep trains and tests on the same profile, for TDL-A, TDL-B, and TDL-C.
 The v2 out-of-distribution experiment trains one CNN per seed on TDL-A with 300 ns
@@ -223,18 +204,11 @@ of gradient steps, so small data is not confused with short training.
 
 ### Grid comparison v1
 
-The latest validated notebook run used the grid neural comparison over TDL-A
-(tapped delay line A), TDL-B (tapped delay line B), and TDL-C (tapped delay line
-C), with three random seeds per channel profile and 1,000 evaluation samples per
-SNR (signal-to-noise ratio). It produced the expected monotonic NMSE (normalized
-mean squared error) improvement with SNR for every estimator. The CNN
-(convolutional neural network) substantially reduced NMSE relative to LS-lin
-(least-squares with linear interpolation), with 100% win rate across the 15
-channel/SNR combinations and mean improvement ranging from 78.75% to 87.07%.
-LMMSE (linear minimum mean squared error) still produced the lowest NMSE in
-every tested case. This supports a stronger but still bounded conclusion: the
-lightweight CNN is robustly useful versus LS interpolation across the tested
-TDL-A/B/C settings, but it does not beat the model-informed LMMSE benchmark.
+Three seeds per profile and 1,000 evaluation samples per SNR. NMSE falls with SNR for
+every estimator. The CNN beats LS-lin in all 15 channel/SNR combinations, by 78.75% to
+87.07% on average, and the true-statistics LMMSE has the lowest NMSE in every case. The
+CNN is therefore clearly useful compared with LS interpolation, but it does not beat an
+LMMSE that knows the channel.
 
 ### Matched-profile sweep (v2)
 
@@ -346,23 +320,18 @@ are scarce, the learned linear estimator is the better choice, unless storage is
 tightest limit.
 
 The full tables, figures, and provenance are listed in
-[`current-status.md`](current-status.md).
-
-Pilot density has not been varied. BER (bit error rate) should be reported
-only after an end-to-end decision path exists.
+[`results.md`](results.md).
 
 ## Limitations
 
-The committed sample dataset uses one SNR (signal-to-noise ratio), each grid
-CNN (convolutional neural network) in the v1 sweep trains at one dataset-generation
-SNR, the grid LMMSE (linear minimum mean squared error) benchmark assumes
-knowledge of the configured TDL (tapped delay line) profile, and no end-to-end
-BER (bit error rate) receiver is connected yet.
+Each v1 CNN trains at a single SNR (signal-to-noise ratio), and the true-statistics LMMSE
+assumes knowledge of the configured TDL (tapped delay line) profile. BER (bit error rate)
+is not reported because no end-to-end receiver is connected. Pilot density was not varied.
 
 The v1 sweep used seeds 42, 43, and 44, whose training channels almost completely
 overlap. No test data leaked into training and the averages are valid, but the
 seed-to-seed spread is understated. All v2 results use seeds with independent training
-channels. Details are in [`current-status.md`](current-status.md).
+channels. Details are in [`results.md`](results.md).
 
 For the v2 results:
 

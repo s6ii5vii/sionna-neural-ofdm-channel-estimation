@@ -1,18 +1,11 @@
-"""Lightweight neural estimator model definitions (PyTorch).
+"""Lightweight neural estimator model definition (PyTorch).
 
-two estimators are provided:
-
-* ``build_lightweight_estimator`` -- a small multilayer perceptron over the flat
-  pilot representation ``(num_pilots, 2)``.
-* ``build_grid_estimator`` -- a deliberately small convolutional network that maps
-  a received ofdm resource grid ``(num_ofdm_symbols, num_subcarriers, 2)`` to a
-  full-grid channel estimate of the same shape.
-
-both accept and return tensors with a trailing real/imaginary axis so they match
-the numpy ``.npz`` datasets directly; the channels-first permutation that PyTorch
-convolutions expect happens inside the modules. torch is imported lazily so the
-classical baseline, metrics, dataset, and config code stay usable without the ml
-stack.
+``build_grid_estimator`` builds a deliberately small convolutional network that maps
+an ofdm resource grid ``(num_ofdm_symbols, num_subcarriers, 2)`` to a full-grid
+channel estimate of the same shape. the trailing real/imaginary axis matches the
+numpy ``.npz`` datasets; the channels-first permutation that PyTorch convolutions
+expect happens inside the module. torch is imported lazily so the metrics, dataset,
+and config code stay usable without the ml stack.
 """
 
 from __future__ import annotations
@@ -38,54 +31,9 @@ def _import_torch() -> Any:
     except ImportError as exc:
         raise ImportError(
             "PyTorch is required for the neural estimator. Install the project "
-            "with the 'ml' extra or use requirements.txt."
+            "with the 'ml' extra."
         ) from exc
     return torch
-
-
-def build_lightweight_estimator(
-    num_pilots: int,
-    *,
-    hidden_units: int = 64,
-    dropout_rate: float = 0.0,
-) -> Any:
-    """Build a deliberately small MLP estimator for real/imaginary features.
-
-    returns a ``torch.nn.Module`` accepting ``(batch, num_pilots, 2)`` and
-    returning the same shape. this is an experimental baseline, not a claim of
-    novelty or state-of-the-art performance.
-    """
-    if (
-        not isinstance(num_pilots, int)
-        or isinstance(num_pilots, bool)
-        or num_pilots <= 0
-        or not isinstance(hidden_units, int)
-        or isinstance(hidden_units, bool)
-        or hidden_units <= 0
-    ):
-        raise ValueError("num_pilots and hidden_units must be positive integers.")
-    _validate_common(dropout_rate)
-
-    torch = _import_torch()
-    nn = torch.nn
-
-    class LightweightEstimator(nn.Module):
-        def __init__(self) -> None:
-            super().__init__()
-            self.num_pilots = num_pilots
-            self.flatten = nn.Flatten()
-            self.hidden = nn.Linear(num_pilots * 2, hidden_units)
-            self.activation = nn.ReLU()
-            self.dropout = nn.Dropout(dropout_rate) if dropout_rate else nn.Identity()
-            self.output = nn.Linear(hidden_units, num_pilots * 2)
-
-        def forward(self, x: Any) -> Any:  # x: (batch, num_pilots, 2)
-            batch = x.shape[0]
-            h = self.activation(self.hidden(self.flatten(x)))
-            h = self.dropout(h)
-            return self.output(h).reshape(batch, self.num_pilots, 2)
-
-    return LightweightEstimator()
 
 
 def build_grid_estimator(

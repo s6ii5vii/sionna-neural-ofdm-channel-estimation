@@ -4,14 +4,14 @@ Each directory contains a versioned configuration and a small runner. Install th
 package in editable mode before running an experiment:
 
 ```bash
-python -m pip install -e .
-python experiments/baseline-ls/run-experiment.py
+python -m pip install -e ".[ml]"
+python -m channel_estimation.train experiments/grid-neural-comparison-v2/config.yaml
+python experiments/grid-neural-comparison-v2/run-experiment.py
 ```
 
-Experiment scripts write generated tables and figures under `results/`. They do
-not contain precomputed or invented scientific results.
+Experiment scripts write generated tables and figures under `results/`.
 
-The grid neural comparison also includes a heavier validation sweep:
+`grid-neural-comparison-v1/` also includes a heavier validation sweep:
 
 ```bash
 python experiments/grid-neural-comparison-v1/run-sweep.py
@@ -35,7 +35,7 @@ one whose covariance is learned from the CNN's training data. It uses the same
 seed and scores the conditions in the config's `ood` block without retraining;
 `run-ablation.py` varies the training-set size and the CNN width, and `run-latency.py`
 times the CNN and the learned LMMSE on one CPU thread. All results are in
-`docs/current-status.md`.
+`docs/results.md`.
 
 Space seeds by at least 1,000, as the defaults (42, 1042, 2042) do. Generation adds
 the batch index to the seed, so neighbouring seeds such as 42 and 43 share most of
