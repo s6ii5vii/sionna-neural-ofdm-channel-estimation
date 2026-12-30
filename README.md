@@ -28,7 +28,7 @@ tests/                    unit tests
 
 ## Quickstart
 
-Python 3.11 or newer is required.
+Python 3.11, 3.12, or 3.13 is required.
 
 ```bash
 python -m venv .venv
@@ -147,8 +147,8 @@ All SNRs, provenance, and limits are in
 ## Earlier experiment (v1)
 
 v1 is an easier setup: 72 subcarriers, 100 ns delay spread, no mobility, and pilots on
-every subcarrier of two symbols. There the CNN beat LS-lin in all 15 channel/SNR
-combinations, by 79% to 87% on average, while the true-statistics LMMSE stayed best.
+every subcarrier of two symbols. There the CNN beats LS-lin for every channel, SNR, and
+seed, by 80% to 87% on average, while the true-statistics LMMSE stays best.
 
 ```bash
 python -m channel_estimation.train experiments/grid-neural-comparison-v1/config.yaml
@@ -163,12 +163,11 @@ python experiments/grid-neural-comparison-v1/run-sweep.py
 - The channel is applied in the frequency domain, so interference from paths longer than
   the cyclic prefix is not modelled. This matters most for the 1000 ns test.
 - BER (bit error rate) is not measured, because there is no end-to-end receiver.
-- The v1 sweep used neighbouring seeds that share training channels, so its seed-to-seed
-  spread is understated. All v2 results use independent seeds.
 
 ## Citation
 
-There is no formal publication. Please cite the repository URL and the release version.
+There is no formal publication. Please cite the repository and the release version, using
+the details in [`CITATION.cff`](CITATION.cff).
 
 ## License
 

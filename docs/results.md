@@ -6,37 +6,37 @@ seeds; lower is better.
 
 ## Grid Comparison v1
 
-TDL-A, TDL-B, and TDL-C (tapped delay line profiles), three random seeds per profile,
-and 1,000 evaluation samples per SNR (signal-to-noise ratio). The run used commit
-`df071f5cf948d01113b21b7f991bc59b68fbd99d` on a Colab GPU (graphics processing unit)
-with Sionna 2.0.1 and PyTorch 2.11.0. The raw tables were not committed.
+TDL-A, TDL-B, and TDL-C (tapped delay line profiles), seeds 42, 1042, and 2042, and
+1,000 evaluation samples per SNR (signal-to-noise ratio).
 
 Mean NMSE over three seeds:
 
 | Channel | SNR (signal-to-noise ratio, dB) | LS-lin (least-squares with linear interpolation) | LMMSE (linear minimum mean squared error) | Neural CNN (convolutional neural network) |
 | --- | ---: | ---: | ---: | ---: |
-| TDL-A | -5 | 2.929670 | 0.046973 | 0.429709 |
-| TDL-A | 0 | 0.926443 | 0.018089 | 0.124818 |
-| TDL-A | 5 | 0.292967 | 0.006671 | 0.037888 |
-| TDL-A | 10 | 0.092644 | 0.002380 | 0.013392 |
-| TDL-A | 15 | 0.029297 | 0.000857 | 0.006219 |
-| TDL-B | -5 | 2.898596 | 0.047160 | 0.451389 |
-| TDL-B | 0 | 0.916617 | 0.017956 | 0.129753 |
-| TDL-B | 5 | 0.289860 | 0.006427 | 0.038592 |
-| TDL-B | 10 | 0.091662 | 0.002189 | 0.013147 |
-| TDL-B | 15 | 0.028986 | 0.000754 | 0.005771 |
-| TDL-C | -5 | 2.887714 | 0.047799 | 0.457173 |
-| TDL-C | 0 | 0.913175 | 0.019403 | 0.129366 |
-| TDL-C | 5 | 0.288771 | 0.007192 | 0.037892 |
-| TDL-C | 10 | 0.091318 | 0.002584 | 0.012898 |
-| TDL-C | 15 | 0.028877 | 0.000907 | 0.005757 |
+| TDL-A | -5 | 2.868190 | 0.046794 | 0.433725 |
+| TDL-A | 0 | 0.907001 | 0.018030 | 0.126641 |
+| TDL-A | 5 | 0.286819 | 0.006643 | 0.038144 |
+| TDL-A | 10 | 0.090700 | 0.002359 | 0.013147 |
+| TDL-A | 15 | 0.028682 | 0.000845 | 0.005837 |
+| TDL-B | -5 | 2.884669 | 0.047908 | 0.465694 |
+| TDL-B | 0 | 0.912213 | 0.018245 | 0.130371 |
+| TDL-B | 5 | 0.288467 | 0.006510 | 0.037720 |
+| TDL-B | 10 | 0.091221 | 0.002206 | 0.012661 |
+| TDL-B | 15 | 0.028847 | 0.000756 | 0.005459 |
+| TDL-C | -5 | 2.915435 | 0.048437 | 0.478082 |
+| TDL-C | 0 | 0.921941 | 0.019813 | 0.134585 |
+| TDL-C | 5 | 0.291544 | 0.007379 | 0.038916 |
+| TDL-C | 10 | 0.092194 | 0.002655 | 0.013037 |
+| TDL-C | 15 | 0.029154 | 0.000929 | 0.005713 |
 
-- The CNN beats LS-lin in all 15 channel/SNR combinations, by 78.75% to 87.07% on
-  average.
+- The CNN beats LS-lin for every channel, SNR, and seed, by 80% to 87% on average.
 - LMMSE is best everywhere. It uses the true channel statistics, which the CNN does
   not have.
-- The v1 CNN trains at one SNR (10 dB), and the v1 seeds share training channels (see
-  "Seed overlap in the v1 sweep").
+- The v1 CNN trains at one SNR (10 dB).
+
+Files: `results/tables/grid-neural-comparison-v1-sweep*.csv` and
+`results/figures/grid-neural-comparison-v1-sweep-v1-nmse.png`. Provenance: commit
+`0612031`, CPU, Python 3.12, Sionna 2.2.1, PyTorch 2.16.0, NumPy 2.2.6.
 
 ## Grid Comparison v2
 
@@ -226,26 +226,16 @@ at commit `8c2602a`, seeds 42, 1042, and 2042, 1,000 evaluation samples per SNR,
 the same CPU software versions as above. The seed-42 baselines at full size are
 identical to the sweep's and the CNN is within 0.7%.
 
-### Seed overlap in the v1 sweep
+### Choosing seeds
 
-The seeds used for the v1 sweep, and at first for the v2 sweep and out-of-distribution
-test (42, 43, and 44), do not give independent training data. Generation seeds batch `i` with
-`random-seed + i`, so neighbouring seeds share almost all their training and
-validation channels, shifted by one batch. This was checked directly on the v2 TDL-A
-data; the v1 sweep used the same seeding scheme and seeds. What differs between
-those runs is the pairing of channels with SNRs in v2, the model
-initialisation, and the evaluation channels.
+Generation seeds batch `i` with `random-seed + i`, so neighbouring seeds such as 42 and
+43 share almost all their training channels. Space seeds by at least 1,000. Evaluation
+uses separate seeds, starting at 100042, so no test data leaks into training.
 
-- No test data leaked into training: evaluation uses separate seeds, starting at
-  100042. The v1 averages are valid.
-- The v1 seed-to-seed spread is understated, so "wins on every seed" is weaker evidence
-  than three independent repeats.
-- All v2 results above now use seeds 42, 1042, and 2042, whose training channels are
-  independent. Seeds 43 and 44 were replaced in the sweep and the out-of-distribution
-  test. The averages moved by less than 5% (8% for the CNN at 25 dB), and no
-  ranking of averages between the CNN and another estimator changed: the CNN still beats the learned LMMSE in the same 18
-  of 43 out-of-distribution pairs.
-- The v1 sweep has not been repeated. Space new seeds by at least 1,000.
+Earlier versions of the v1 sweep, the v2 sweep, and the out-of-distribution test used
+seeds 42, 43, and 44. All three were repeated with seeds 42, 1042, and 2042, and every
+result here comes from those runs. No conclusion changed: v1 averages moved by about 6%
+or less, and v2 averages by less than 5% (8% for the CNN at 25 dB).
 
 Limits of the v2 results:
 
