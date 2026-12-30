@@ -3,10 +3,8 @@
 Experiment runners save plots to `results/figures/` and machine-readable tables
 to `results/tables/`.
 
-Generated results should be reproducible from a committed configuration and
-experiment script. Avoid committing large sweeps, model checkpoints, or
-intermediate arrays. Small, meaningful tables or figures may be committed later
-when they support a reviewed report and their provenance is documented.
+New runs are ignored by git; add a table or figure with `git add -f` when the report
+needs it.
 
 Committed neural results over three seeds:
 
@@ -16,5 +14,4 @@ Committed neural results over three seeds:
 - `grid-neural-comparison-v2-latency.csv`: single-thread CPU cost (one timing run,
   not seed-averaged).
 
-Provenance and limits are
-in [`docs/current-status.md`](../docs/current-status.md).
+Provenance and limits are in [`docs/results.md`](../docs/results.md).

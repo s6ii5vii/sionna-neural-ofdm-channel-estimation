@@ -1,9 +1,8 @@
 """Configuration-driven training entry point (PyTorch).
 
-trains either the flat MLP or the convolutional grid estimator, selected
-automatically from the rank of the dataset, then writes a report next to the
-checkpoint recording test NMSE and lightweight-deployment resource metrics
-(parameter count, serialized size, and per-example latency).
+trains the convolutional grid estimator, then writes a report next to the
+checkpoint recording test NMSE and resource metrics (parameter count, serialized
+size, and per-example latency).
 
 torch is imported lazily so the classical utilities remain usable without it.
 """
@@ -32,22 +31,15 @@ from .dataset import (
     save_npz_dataset,
 )
 from .metrics import normalized_mean_squared_error
-from .models import build_grid_estimator, build_lightweight_estimator, count_parameters
+from .models import build_grid_estimator, count_parameters
 
 
 def _generate_dataset_from_config(config: dict[str, Any], dataset_path: Path) -> None:
     """Generate the grid dataset described by the config to ``dataset_path``.
 
-    only supported for the grid experiment schema (a ``num-subcarriers`` key
-    under ``experiment``); the ``training.dataset-generation`` block supplies
-    the number of samples, snr, and random seed.
+    the ``training.dataset-generation`` block supplies the number of samples,
+    snr, and random seed.
     """
-    experiment = config.get("experiment", {})
-    if "num-subcarriers" not in experiment:
-        raise FileNotFoundError(
-            f"Dataset file not found: {dataset_path}. Automatic generation is "
-            "only supported for the grid experiment schema."
-        )
     training = config["training"]
     generation = training.get("dataset-generation")
     if not generation:
@@ -58,7 +50,7 @@ def _generate_dataset_from_config(config: dict[str, Any], dataset_path: Path) ->
 
     from .sionna_ofdm import GridSpec
 
-    spec = GridSpec.from_experiment(experiment)
+    spec = GridSpec.from_experiment(config["experiment"])
     snr_db = generation["snr-db"]
     dataset = generate_grid_dataset(
         spec,
@@ -81,7 +73,7 @@ def ensure_dataset(config: dict[str, Any]) -> Path:
     dataset_path = resolve_path(config, training["dataset-path"])
     expected_metadata = (
         grid_dataset_metadata(config)
-        if training.get("dataset-generation") and "num-subcarriers" in config["experiment"]
+        if training.get("dataset-generation")
         else None
     )
     regenerate = not dataset_path.is_file()
@@ -100,24 +92,15 @@ def ensure_dataset(config: dict[str, Any]) -> Path:
 
 
 def _build_model(data: dict[str, Any], training: dict[str, Any]) -> Any:
-    """Choose the flat MLP or the grid CNN based on the dataset rank."""
-    rank = np.asarray(data["x_train"]).ndim
-    dropout_rate = float(training.get("dropout-rate", 0.0))
-    if rank == 4:
-        _, num_ofdm_symbols, num_subcarriers, _ = data["x_train"].shape
-        return build_grid_estimator(
-            int(num_ofdm_symbols),
-            int(num_subcarriers),
-            filters=int(training["hidden-units"]),
-            num_layers=int(training.get("num-layers", 3)),
-            dropout_rate=dropout_rate,
-            **grid_architecture_options(training),
-        )
-    num_pilots = int(data["x_train"].shape[1])
-    return build_lightweight_estimator(
-        num_pilots,
-        hidden_units=int(training["hidden-units"]),
-        dropout_rate=dropout_rate,
+    """Build the grid CNN for the dataset's grid size."""
+    _, num_ofdm_symbols, num_subcarriers, _ = data["x_train"].shape
+    return build_grid_estimator(
+        int(num_ofdm_symbols),
+        int(num_subcarriers),
+        filters=int(training["hidden-units"]),
+        num_layers=int(training.get("num-layers", 3)),
+        dropout_rate=float(training.get("dropout-rate", 0.0)),
+        **grid_architecture_options(training),
     )
 
 
@@ -286,8 +269,7 @@ def train_model(config: dict[str, Any]) -> Path:
         import torch
     except ImportError as exc:
         raise ImportError(
-            "PyTorch is required for training. Install the 'ml' extra or use "
-            "requirements.txt."
+            "PyTorch is required for training. Install the 'ml' extra."
         ) from exc
 
     dataset_path = ensure_dataset(config)

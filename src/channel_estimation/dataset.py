@@ -1,4 +1,4 @@
-"""Dataset loading, inspection, splitting, and synthetic generation."""
+"""Dataset loading, validation, splitting, and generation."""
 
 from __future__ import annotations
 
@@ -12,12 +12,6 @@ from numpy.typing import ArrayLike, NDArray
 
 if TYPE_CHECKING:
     from .sionna_ofdm import GridSpec
-
-from .ofdm import (
-    generate_pilot_symbols,
-    generate_rayleigh_channel,
-    simulate_pilot_observations,
-)
 
 EXPECTED_SPLIT_KEYS = (
     "x_train",
@@ -100,10 +94,8 @@ def load_npz_dataset(
 def validate_split_dataset(dataset: Mapping[str, ArrayLike]) -> None:
     """Validate shapes for the standard train, validation, and test arrays.
 
-    both the original flat pilot representation ``(samples, pilots, 2)`` and the
-    ofdm resource-grid representation ``(samples, ofdm-symbols, subcarriers, 2)``
-    are accepted; the only fixed requirement is a trailing real/imaginary axis of
-    length two and consistent feature dimensions across all splits.
+    every array must be an ofdm resource grid shaped ``(samples, ofdm-symbols,
+    subcarriers, 2)`` with the same grid size in all splits.
     """
     expected_feature_shape: tuple[int, ...] | None = None
     for split, label in (
@@ -115,10 +107,10 @@ def validate_split_dataset(dataset: Mapping[str, ArrayLike]) -> None:
         targets = np.asarray(dataset[f"y_{split}"])
         if inputs.shape != targets.shape:
             raise ValueError(f"Input and target shapes differ for the {label} split.")
-        if inputs.ndim not in (3, 4) or inputs.shape[-1] != 2:
+        if inputs.ndim != 4 or inputs.shape[-1] != 2:
             raise ValueError(
-                f"The {label} split must end in a real/imaginary axis of length 2 "
-                "and be a flat pilot or ofdm-grid representation."
+                f"The {label} split must be an ofdm grid ending in a real/imaginary "
+                "axis of length 2."
             )
         if inputs.shape[0] == 0:
             raise ValueError(f"The {label} split must not be empty.")
@@ -131,20 +123,7 @@ def validate_split_dataset(dataset: Mapping[str, ArrayLike]) -> None:
         if expected_feature_shape is None:
             expected_feature_shape = feature_shape
         elif feature_shape != expected_feature_shape:
-            raise ValueError("All dataset splits must use the same pilot dimensions.")
-
-
-def inspect_dataset(
-    dataset: Mapping[str, ArrayLike],
-) -> dict[str, dict[str, object]]:
-    """Return serializable shape and dtype metadata for dataset arrays."""
-    return {
-        key: {
-            "shape": list(np.asarray(value).shape),
-            "dtype": str(np.asarray(value).dtype),
-        }
-        for key, value in dataset.items()
-    }
+            raise ValueError("All dataset splits must use the same grid dimensions.")
 
 
 def complex_to_features(values: ArrayLike) -> NDArray[np.floating]:
@@ -196,27 +175,6 @@ def split_dataset(
         "x_test": x[validation_end:],
         "y_test": y[validation_end:],
     }
-
-
-def generate_synthetic_dataset(
-    *,
-    num_samples: int = 5000,
-    num_pilots: int = 64,
-    snr_db: float = 10.0,
-    random_seed: int = 42,
-    dtype: np.dtype = np.float32,
-) -> dict[str, NDArray[np.generic]]:
-    """Regenerate the notebook's Rayleigh/AWGN channel-estimation dataset."""
-    if num_samples <= 0 or num_pilots <= 0:
-        raise ValueError("num_samples and num_pilots must be positive.")
-
-    rng = np.random.default_rng(random_seed)
-    channels = generate_rayleigh_channel((num_samples, num_pilots), rng)
-    pilots = generate_pilot_symbols(num_pilots, batch_size=num_samples)
-    observations = simulate_pilot_observations(channels, pilots, snr_db, rng)
-    inputs = complex_to_features(observations).astype(dtype)
-    targets = complex_to_features(channels).astype(dtype)
-    return split_dataset(inputs, targets)
 
 
 def batch_snr_schedule(

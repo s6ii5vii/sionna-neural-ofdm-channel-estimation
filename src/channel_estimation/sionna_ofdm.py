@@ -25,8 +25,6 @@ from typing import Any, Mapping
 import numpy as np
 from numpy.typing import NDArray
 
-from .ofdm import noise_power_from_snr
-
 _VALID_CHANNEL_KINDS = ("tdl-a", "tdl-b", "tdl-c", "tdl-d", "tdl-e", "rayleigh")
 
 
@@ -157,7 +155,7 @@ def build_resource_grid(spec: GridSpec) -> Any:
     except ImportError as exc:  # pragma: no cover - requires ml stack
         raise ImportError(
             "sionna is required for resource-grid simulation. install the project "
-            "with the 'ml' extra or use requirements.txt."
+            "with the 'ml' extra."
         ) from exc
 
     common = dict(
@@ -248,8 +246,7 @@ def simulate_grid_tensors(
         from sionna.phy.ofdm import ResourceGridMapper
     except ImportError as exc:  # pragma: no cover - requires ml stack
         raise ImportError(
-            "sionna is required for simulation. install the 'ml' extra or use "
-            "requirements.txt."
+            "sionna is required for simulation. install the 'ml' extra."
         ) from exc
 
     # sionna 2.x seeds python, numpy, and torch generators from this one value.
@@ -268,7 +265,8 @@ def simulate_grid_tensors(
     x_rg = rg_mapper(data)
 
     h_freq = generate_channel(batch_size)
-    no = noise_power_from_snr(float(snr_db))
+    # unit signal power, so the noise power is the inverse linear SNR.
+    no = 10.0 ** (-float(snr_db) / 10.0)
     y = apply_channel(x_rg, h_freq, no)
 
     return y, h_freq, float(no), resource_grid

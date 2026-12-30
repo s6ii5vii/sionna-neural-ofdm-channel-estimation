@@ -55,20 +55,10 @@ def validate_config(config: Mapping[str, Any]) -> None:
         if key != "random-seed" and value <= 0:
             raise ConfigError(f"'experiment.{key}' must be positive.")
 
-    # two experiment shapes are supported: the original flat pilot model and the
-    # sionna ofdm resource-grid model. presence of 'num-subcarriers' selects the
-    # grid schema.
-    if "num-subcarriers" in experiment:
-        _validate_grid_experiment(experiment)
-    else:
-        _validate_flat_experiment(experiment)
+    _validate_grid_experiment(experiment)
 
-    for key in ("dataset-size-target", "model-parameter-target"):
-        value = experiment.get(key)
-        if value is not None and (
-            not isinstance(value, int) or isinstance(value, bool) or value <= 0
-        ):
-            raise ConfigError(f"'experiment.{key}' must be a positive integer.")
+    if experiment.get("model-parameter-target") is not None:
+        _require_positive_int(experiment, "model-parameter-target")
 
     output = config.get("output")
     if not isinstance(output, Mapping):
@@ -100,7 +90,6 @@ def validate_config(config: Mapping[str, Any]) -> None:
             if training.get(key, default) != neural.get(key, default):
                 raise ConfigError(f"'training.{key}' and 'neural.{key}' must match.")
 
-
     ood = config.get("ood")
     if ood is not None:
         _validate_ood_config(config, ood)
@@ -122,14 +111,6 @@ def _require_positive_int(experiment: Mapping[str, Any], key: str) -> int:
     if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
         raise ConfigError(f"'experiment.{key}' must be a positive integer.")
     return value
-
-
-def _validate_flat_experiment(experiment: Mapping[str, Any]) -> None:
-    """Validate the original flat pilot-observation experiment schema."""
-    _require_positive_int(experiment, "num-pilots")
-    pilot_density = experiment.get("pilot-density", 1.0)
-    if not _is_finite_number(pilot_density) or not 0 < pilot_density <= 1:
-        raise ConfigError("'experiment.pilot-density' must be in (0, 1].")
 
 
 def _validate_grid_experiment(experiment: Mapping[str, Any]) -> None:
