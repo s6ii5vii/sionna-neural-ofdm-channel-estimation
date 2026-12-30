@@ -29,11 +29,103 @@ must justify its additional data and compute cost through controlled comparison.
 
 ## Background
 
-Document OFDM (orthogonal frequency-division multiplexing) resource grids,
-pilots, fading, AWGN (additive white Gaussian noise), LS (least-squares)
-estimation, LMMSE (linear minimum mean squared error) assumptions, and relevant
-neural channel-estimation literature here. References must be added before this
-section is treated as a literature review.
+### OFDM and pilots
+
+OFDM (orthogonal frequency-division multiplexing) splits a wide channel into many
+narrow subcarriers and can be implemented with the discrete Fourier transform [1].
+When the cyclic prefix is longer than the channel's delays and the channel changes
+little within one symbol, each resource element sees a single complex gain:
+
+$$Y[k,l] = H[k,l]\,X[k,l] + N[k,l]$$
+
+Here $k$ is the subcarrier, $l$ the OFDM symbol, and $N$ is AWGN (additive white
+Gaussian noise) with variance $\sigma^2$. The receiver knows $X$ only at the pilots.
+Channel estimation means recovering $H$ over the whole grid from those few noisy
+observations. This is possible because $H$ is correlated: a longer delay spread makes
+it vary faster across subcarriers, and a higher Doppler makes it vary faster across
+symbols. Sparser pilots cost less throughput but leave more to interpolate.
+
+### Classical estimators
+
+LS (least-squares) estimation divides by the known pilot. It needs no channel
+statistics, but it keeps all the noise, and it needs separate interpolation between
+pilots. Comparisons of pilot layouts and interpolation methods are well established [2].
+
+LMMSE (linear minimum mean squared error) estimation also uses the channel's
+correlation. With unit-power pilots, pilot LS estimates $\hat{h}_p$, and a zero-mean
+channel, the full-grid estimate is
+
+$$\hat{h} = R_{hp}\left(R_{pp} + \sigma^2 I\right)^{-1}\hat{h}_p$$
+
+where $R_{pp}$ is the channel covariance between pilots and $R_{hp}$ the covariance
+between the whole grid and the pilots. Early OFDM work estimated the channel from its
+time-domain statistics [3] and reduced the cost of LMMSE with low-rank
+approximations [4]. Filtering over time and frequency jointly is the optimal linear
+approach, but two one-dimensional filters in sequence are simpler and nearly as
+good [5].
+
+The weakness of LMMSE is that $R$ and $\sigma^2$ must be known. Real channel
+statistics usually are not, so robust designs aim to be insensitive to the mismatch
+between assumed and true statistics [6]. This report includes a mismatched LMMSE for
+that reason. A second option is to estimate the covariance from $M$ example channels:
+
+$$\hat{R} = \frac{1}{M}\sum_{m=1}^{M} h_m h_m^{H}$$
+
+This is the learned LMMSE used here. It is still a linear estimator, but it needs the
+same kind of training data as a neural network.
+
+### Neural estimators
+
+Neural networks have been applied to this problem in several ways. Ye et al. trained a
+network to detect symbols directly, with the channel estimated only implicitly [7].
+ChannelNet treats the time-frequency response as an image and combines
+super-resolution with denoising [8]. ReEsNet uses a residual network designed for
+channel estimation [9], and Interpolation-ResNet lowers its cost by replacing a learned
+upsampling layer with plain interpolation [10]. The CNN (convolutional neural network)
+in this report follows the same general idea: it takes the LS-lin (least-squares with
+linear interpolation) estimate as input and predicts a correction to it.
+
+Other work sits between the two families. Neumann et al. derived a network structure
+from the MMSE (minimum mean squared error) estimator itself [11]. Attention-aided MMSE
+uses a neural network to learn a linear filter, so that inference is a single linear
+operation [12].
+
+The closest comparison found is by Mashhadi and Gündüz, who also fitted the LMMSE
+covariance on the network's training set [13]. In their massive multi-antenna
+setting the network beat that LMMSE. The matched-channel results below go the other way,
+for a small CNN on a single-antenna link, so neither outcome should be
+assumed to carry over to other settings.
+
+Two questions from this literature matter most here:
+
+- **How strong is the baseline?** ChannelNet comes close to an MMSE estimator with full
+  channel statistics at low SNR (signal-to-noise ratio) and beats one with estimated
+  statistics, but the full-statistics MMSE stays best [8]. Hu et al. found that, for a
+  linear Gaussian model, a neural network almost matches LMMSE, and overtakes it once the
+  assumed covariance is wrong enough [14]. Mei et al. related training-set size to error
+  for a linear learned estimator [15].
+- **Does it generalize?** Many networks are trained and tested on the same or similar
+  channels and degrade on others. Luan and Thompson address this by designing the
+  training data [16].
+
+### What theory predicts
+
+If the channel is zero-mean and jointly Gaussian, and its covariance and the noise power are
+known, the LMMSE estimate is also the best possible estimate in mean squared error. No
+neural network can then beat it on average. TDL-A, TDL-B, and TDL-C (tapped delay line
+profiles A, B, and C) from 3GPP TR 38.901 [17] have only Rayleigh-fading taps, so the simulated
+channels here are close to this case. With enough training grids, the learned LMMSE
+approaches that optimum. A neural network therefore has room to win only when test
+conditions differ from training, when training data is too scarce to estimate the
+covariance, or when the channel is not Gaussian.
+
+This report tests the first two. It does not propose a new architecture. It compares a
+small CNN with an LMMSE fitted to the same training data, in matched conditions, on
+unseen channels, and with reduced data and model size. The resource-grid
+simulations use Sionna [18].
+
+This section covers the work needed to place the experiments. It is not a systematic
+literature review.
 
 ## Problem setup
 
@@ -262,5 +354,21 @@ For the v2 results:
 
 ## References
 
-References will be added as the background and methods are developed. No
-placeholder citation should be interpreted as a completed literature review.
+1. S. B. Weinstein and P. M. Ebert, "Data transmission by frequency-division multiplexing using the discrete Fourier transform," *IEEE Transactions on Communication Technology*, vol. 19, no. 5, pp. 628-634, 1971. doi:10.1109/TCOM.1971.1090705
+2. S. Coleri, M. Ergen, A. Puri, and A. Bahai, "Channel estimation techniques based on pilot arrangement in OFDM systems," *IEEE Transactions on Broadcasting*, vol. 48, no. 3, pp. 223-229, 2002. doi:10.1109/TBC.2002.804034
+3. J.-J. van de Beek, O. Edfors, M. Sandell, S. K. Wilson, and P. O. Börjesson, "On channel estimation in OFDM systems," in *Proc. IEEE Vehicular Technology Conference*, vol. 2, pp. 815-819, 1995. doi:10.1109/VETEC.1995.504981
+4. O. Edfors, M. Sandell, J.-J. van de Beek, S. K. Wilson, and P. O. Börjesson, "OFDM channel estimation by singular value decomposition," *IEEE Transactions on Communications*, vol. 46, no. 7, pp. 931-939, 1998. doi:10.1109/26.701321
+5. P. Hoeher, S. Kaiser, and P. Robertson, "Two-dimensional pilot-symbol-aided channel estimation by Wiener filtering," in *Proc. IEEE ICASSP*, vol. 3, pp. 1845-1848, 1997. doi:10.1109/ICASSP.1997.598897
+6. Y. Li, L. J. Cimini, and N. R. Sollenberger, "Robust channel estimation for OFDM systems with rapid dispersive fading channels," *IEEE Transactions on Communications*, vol. 46, no. 7, pp. 902-915, 1998. doi:10.1109/26.701317
+7. H. Ye, G. Y. Li, and B.-H. F. Juang, "Power of deep learning for channel estimation and signal detection in OFDM systems," *IEEE Wireless Communications Letters*, vol. 7, no. 1, pp. 114-117, 2018. doi:10.1109/LWC.2017.2757490
+8. M. Soltani, V. Pourahmadi, A. Mirzaei, and H. Sheikhzadeh, "Deep learning-based channel estimation," *IEEE Communications Letters*, vol. 23, no. 4, pp. 652-655, 2019. doi:10.1109/LCOMM.2019.2898944
+9. L. Li, H. Chen, H.-H. Chang, and L. Liu, "Deep residual learning meets OFDM channel estimation," *IEEE Wireless Communications Letters*, vol. 9, no. 5, pp. 615-618, 2020. doi:10.1109/LWC.2019.2962796
+10. D. Luan and J. Thompson, "Low complexity channel estimation with neural network solutions," in *Proc. International ITG Workshop on Smart Antennas (WSA)*, 2021. arXiv:2201.09934
+11. D. Neumann, T. Wiese, and W. Utschick, "Learning the MMSE channel estimator," *IEEE Transactions on Signal Processing*, vol. 66, no. 11, pp. 2905-2917, 2018. doi:10.1109/TSP.2018.2799164
+12. T. Ha, C. Jung, H. Kim, J. Park, and J. Park, "Learning MMSE filters for OFDM channel estimation: Attention transformer gains at linear inference," 2025. arXiv:2506.00452
+13. M. B. Mashhadi and D. Gündüz, "Pruning the pilots: Deep learning-based pilot design and channel estimation for MIMO-OFDM systems," *IEEE Transactions on Wireless Communications*, vol. 20, no. 10, pp. 6315-6328, 2021. doi:10.1109/TWC.2021.3073309
+14. Q. Hu, F. Gao, H. Zhang, S. Jin, and G. Y. Li, "Deep learning for channel estimation: Interpretation, performance, and comparison," *IEEE Transactions on Wireless Communications*, vol. 20, no. 4, pp. 2398-2412, 2021. doi:10.1109/TWC.2020.3042074
+15. K. Mei, J. Liu, X. Zhang, N. Rajatheva, and J. Wei, "Performance analysis on machine learning-based channel estimation," *IEEE Transactions on Communications*, vol. 69, no. 8, pp. 5183-5193, 2021. doi:10.1109/TCOMM.2021.3083597
+16. D. Luan and J. Thompson, "Achieving robust channel estimation neural networks by designed training data," 2025. arXiv:2507.12630
+17. 3GPP, "Study on channel model for frequencies from 0.5 to 100 GHz," Technical Report TR 38.901.
+18. J. Hoydis, S. Cammerer, F. Ait Aoudia, A. Vem, N. Binder, G. Marcus, and A. Keller, "Sionna: An open-source library for next-generation physical layer research," 2022. arXiv:2203.11854

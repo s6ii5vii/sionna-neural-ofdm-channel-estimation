@@ -378,5 +378,5 @@ Limits of the v2 results:
 
 ## Next Step
 
-1. Finish the background and references in `docs/report.md`.
+1. Review the drafted background and references in `docs/report.md`.
 2. Optionally add uncoded BER (bit error rate).
