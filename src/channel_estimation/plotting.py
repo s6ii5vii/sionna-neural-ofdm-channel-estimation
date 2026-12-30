@@ -4,49 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import math
-from typing import Iterable, Mapping, Sequence, Tuple
-
-
-def _save_curve(
-    x_values: Iterable[float],
-    y_values: Iterable[float],
-    *,
-    ylabel: str,
-    title: str,
-    output_path: str | Path,
-    logarithmic_y: bool,
-) -> Path:
-    import matplotlib.pyplot as plt
-
-    path = Path(output_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    figure, axis = plt.subplots(figsize=(7, 4))
-    plot = axis.semilogy if logarithmic_y else axis.plot
-    plot(list(x_values), list(y_values), marker="o")
-    axis.set_xlabel("SNR (dB)")
-    axis.set_ylabel(ylabel)
-    axis.set_title(title)
-    axis.grid(True, which="both", alpha=0.35)
-    figure.tight_layout()
-    figure.savefig(path, dpi=160)
-    plt.close(figure)
-    return path
-
-
-def save_nmse_vs_snr(
-    snr_values: Iterable[float],
-    nmse_values: Iterable[float],
-    output_path: str | Path,
-) -> Path:
-    """Save an NMSE-versus-SNR curve."""
-    return _save_curve(
-        snr_values,
-        nmse_values,
-        ylabel="NMSE",
-        title="Least-Squares Channel Estimation",
-        output_path=output_path,
-        logarithmic_y=True,
-    )
+from typing import Mapping, Sequence, Tuple
 
 
 def save_nmse_comparison(
@@ -79,16 +37,70 @@ def save_nmse_comparison(
     return path
 
 
+def save_nmse_ablation(
+    summary_rows: Sequence[Mapping[str, object]],
+    output_path: str | Path,
+    *,
+    title: str = "NMSE vs training-set and model size",
+) -> Path:
+    """Save mean NMSE against training-set size and CNN size, one row per axis.
+
+    ``summary_rows`` is the output of ``ablation.summarize_ablation_rows``.
+    each panel column is one SNR.
+    """
+    import matplotlib.pyplot as plt
+
+    if not summary_rows:
+        raise ValueError("summary_rows must contain at least one row.")
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    axes_info = (
+        ("train-samples", "num-train", "Training grids"),
+        ("filters", "parameter-count", "CNN parameters"),
+    )
+    snrs = sorted({float(row["snr-db"]) for row in summary_rows})
+    estimators = sorted({str(row["estimator"]) for row in summary_rows})
+    figure, axes = plt.subplots(
+        2, len(snrs), figsize=(3.6 * len(snrs), 7), squeeze=False, sharey="col"
+    )
+    for row_axes, (ablation, x_key, x_label) in zip(axes, axes_info):
+        for axis, snr in zip(row_axes, snrs):
+            for estimator in estimators:
+                points = sorted(
+                    (float(r[x_key]), float(r["nmse-mean"]), float(r["nmse-std"]))
+                    for r in summary_rows
+                    if r["ablation"] == ablation
+                    and r["estimator"] == estimator
+                    and float(r["snr-db"]) == snr
+                )
+                x, y, spread = zip(*points)
+                axis.errorbar(x, y, yerr=spread, marker="o", capsize=3, label=estimator)
+            axis.set_xscale("log")
+            axis.set_yscale("log")
+            axis.set_xlabel(x_label)
+            axis.set_title(f"{snr:g} dB")
+            axis.grid(True, which="both", alpha=0.35)
+        row_axes[0].set_ylabel("NMSE")
+    figure.suptitle(title)
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    figure.tight_layout(rect=(0, 0.05, 1, 1))
+    figure.legend(handles, labels, loc="lower center", ncols=len(labels))
+    figure.savefig(path, dpi=160)
+    plt.close(figure)
+    return path
+
+
 def save_nmse_sweep_comparison(
     summary_rows: Sequence[Mapping[str, object]],
     output_path: str | Path,
     *,
     title: str = "Channel Estimation Sweep NMSE vs SNR",
+    group_key: str = "channel-model",
 ) -> Path:
     """Save mean NMSE curves with one-standard-deviation bands.
 
     ``summary_rows`` is the output of the grid sweep summarizer, with one row
-    per channel model, SNR, and estimator.
+    per ``group_key`` value (one panel each), SNR, and estimator.
     """
     import matplotlib.pyplot as plt
 
@@ -100,7 +112,7 @@ def save_nmse_sweep_comparison(
 
     grouped: dict[str, dict[str, dict[float, Mapping[str, object]]]] = {}
     for row in summary_rows:
-        channel_model = str(row["channel-model"])
+        channel_model = str(row[group_key])
         estimator = str(row["estimator"])
         snr_db = float(row["snr-db"])
         grouped.setdefault(channel_model, {}).setdefault(estimator, {})[snr_db] = row
@@ -124,27 +136,24 @@ def save_nmse_sweep_comparison(
         axis.set_ylabel("NMSE")
         axis.set_title(channel_model.upper())
         axis.grid(True, which="both", alpha=0.35)
-        axis.legend()
     for axis in list(axes.flat)[len(channel_models):]:
         axis.set_visible(False)
     figure.suptitle(title)
-    figure.tight_layout()
+    # one shared legend below the panels, so it never covers a curve.
+    handles: dict[str, object] = {}
+    for axis in axes.flat:
+        for handle, label in zip(*axis.get_legend_handles_labels()):
+            handles.setdefault(label, handle)
+    legend_columns = min(3 * columns, len(handles))
+    legend_rows = math.ceil(len(handles) / legend_columns)
+    legend_height = 0.2 + 0.2 * legend_rows  # inches
+    figure.tight_layout(rect=(0, legend_height / (4 * rows), 1, 1))
+    figure.legend(
+        list(handles.values()),
+        list(handles),
+        loc="lower center",
+        ncols=legend_columns,
+    )
     figure.savefig(path, dpi=160)
     plt.close(figure)
     return path
-
-
-def save_ber_vs_snr(
-    snr_values: Iterable[float],
-    ber_values: Iterable[float],
-    output_path: str | Path,
-) -> Path:
-    """Save a BER-versus-SNR curve."""
-    return _save_curve(
-        snr_values,
-        ber_values,
-        ylabel="BER",
-        title="Bit Error Rate",
-        output_path=output_path,
-        logarithmic_y=True,
-    )

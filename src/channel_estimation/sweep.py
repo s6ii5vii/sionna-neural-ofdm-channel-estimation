@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import copy
-import csv
 from collections import defaultdict
 from pathlib import Path
 from statistics import mean, stdev
@@ -17,7 +16,9 @@ from .train import train_model
 
 
 DEFAULT_CHANNEL_MODELS = ("tdl-a", "tdl-b", "tdl-c")
-DEFAULT_SEEDS = (42, 43, 44)
+# grid generation seeds batch ``i`` with ``random-seed + i``, so seeds must differ
+# by more than the number of batches for their training channels to be independent.
+DEFAULT_SEEDS = (42, 1042, 2042)
 MODEL_SEED_OFFSET = 50_000
 EVALUATION_SEED_OFFSET = 100_000
 
@@ -57,22 +58,24 @@ def build_sweep_config(
 
 def summarize_estimator_rows(
     rows: Sequence[dict[str, float | int | str]],
+    *,
+    group_key: str = "channel-model",
 ) -> list[dict[str, float | int | str]]:
-    """Summarize NMSE by channel model, SNR, and estimator across seeds."""
+    """Summarize NMSE by ``group_key``, SNR, and estimator across seeds."""
     grouped: dict[tuple[str, float, str], list[float]] = defaultdict(list)
     for row in rows:
         key = (
-            str(row["channel-model"]),
+            str(row[group_key]),
             float(row["snr-db"]),
             str(row["estimator"]),
         )
         grouped[key].append(float(row["nmse"]))
 
     summary: list[dict[str, float | int | str]] = []
-    for (channel_model, snr_db, estimator), values in sorted(grouped.items()):
+    for (group, snr_db, estimator), values in sorted(grouped.items()):
         summary.append(
             {
-                "channel-model": channel_model,
+                group_key: group,
                 "snr-db": snr_db,
                 "estimator": estimator,
                 "nmse-mean": mean(values),
@@ -88,35 +91,36 @@ def summarize_neural_margins(
     *,
     baseline: str = "ls-lin",
     neural: str = "neural-cnn",
+    group_key: str = "channel-model",
 ) -> list[dict[str, float | int | str]]:
     """Summarize how often the neural estimator beats a baseline."""
     grouped: dict[tuple[str, int, float], dict[str, float]] = defaultdict(dict)
     for row in rows:
-        key = (str(row["channel-model"]), int(row["random-seed"]), float(row["snr-db"]))
+        key = (str(row[group_key]), int(row["random-seed"]), float(row["snr-db"]))
         grouped[key][str(row["estimator"])] = float(row["nmse"])
 
     margins: dict[tuple[str, float], list[float]] = defaultdict(list)
     wins: dict[tuple[str, float], list[int]] = defaultdict(list)
-    for (channel_model, _seed, snr_db), estimators in grouped.items():
+    for (group, _seed, snr_db), estimators in grouped.items():
         missing = [name for name in (baseline, neural) if name not in estimators]
         if missing:
             raise ValueError(
-                f"Missing estimators {missing} for {channel_model}, seed {_seed}, SNR {snr_db}."
+                f"Missing estimators {missing} for {group}, seed {_seed}, SNR {snr_db}."
             )
         baseline_nmse = estimators[baseline]
         neural_nmse = estimators[neural]
         if baseline_nmse <= 0:
             raise ValueError("Baseline NMSE must be positive when computing margins.")
-        key = (channel_model, snr_db)
+        key = (group, snr_db)
         margins[key].append(100.0 * (baseline_nmse - neural_nmse) / baseline_nmse)
         wins[key].append(1 if neural_nmse < baseline_nmse else 0)
 
     summary: list[dict[str, float | int | str]] = []
-    for (channel_model, snr_db), values in sorted(margins.items()):
-        win_values = wins[(channel_model, snr_db)]
+    for (group, snr_db), values in sorted(margins.items()):
+        win_values = wins[(group, snr_db)]
         summary.append(
             {
-                "channel-model": channel_model,
+                group_key: group,
                 "snr-db": snr_db,
                 "baseline": baseline,
                 "neural": neural,
@@ -129,16 +133,20 @@ def summarize_neural_margins(
     return summary
 
 
-def write_table(rows: Sequence[dict[str, float | int | str]], path: Path) -> Path:
-    """Write a sequence of mapping rows to CSV."""
-    if not rows:
-        raise ValueError("No rows were produced.")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
-    return path
+def summarize_all_margins(
+    rows: Sequence[dict[str, float | int | str]],
+    *,
+    group_key: str = "channel-model",
+) -> list[dict[str, float | int | str]]:
+    """Summarize neural margins against every baseline present in ``rows``."""
+    present = {row["estimator"] for row in rows}
+    summary: list[dict[str, float | int | str]] = []
+    for baseline in ("ls-lin", "lmmse", "lmmse-mismatched", "lmmse-learned"):
+        if baseline in present:
+            summary.extend(
+                summarize_neural_margins(rows, baseline=baseline, group_key=group_key)
+            )
+    return summary
 
 
 def run_grid_validation_sweep(
@@ -183,15 +191,10 @@ def run_grid_validation_sweep(
     figure_path = figure_dir / f"{base_name}-sweep-v1-nmse.png"
 
     estimator_summary = summarize_estimator_rows(raw_rows)
-    margin_summary = summarize_neural_margins(raw_rows, baseline="ls-lin")
-    for baseline in ("lmmse", "lmmse-mismatched"):
-        if any(row["estimator"] == baseline for row in raw_rows):
-            margin_summary.extend(
-                summarize_neural_margins(raw_rows, baseline=baseline)
-            )
+    margin_summary = summarize_all_margins(raw_rows)
     write_metrics_table(raw_rows, raw_path)
-    write_table(estimator_summary, summary_path)
-    write_table(margin_summary, margins_path)
+    write_metrics_table(estimator_summary, summary_path)
+    write_metrics_table(margin_summary, margins_path)
     save_nmse_sweep_comparison(estimator_summary, figure_path)
 
     return {
