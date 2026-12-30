@@ -74,12 +74,7 @@ integration) because they require Sionna 2.x, PyTorch, and ideally a GPU
 
 Planned:
 
-- validating the harder v2 grid comparison (sparse pilots, mobility, SNR-range
-  training, mismatched LMMSE (linear minimum mean squared error)) on a GPU;
-- out-of-distribution robustness sweeps without retraining;
-- controlled neural architecture and dataset-size ablations;
-- BER (bit error rate) evaluation through an end-to-end link;
-- runtime and parameter-count reporting.
+- BER (bit error rate) evaluation through an end-to-end link.
 
 ## Repository structure
 
@@ -222,7 +217,7 @@ seeds with:
 python experiments/grid-neural-comparison-v1/run-sweep.py \
   experiments/grid-neural-comparison-v1/config.yaml \
   --channel-models tdl-a,tdl-b,tdl-c \
-  --seeds 42,43,44
+  --seeds 42,1042,2042
 ```
 
 The sweep retrains each CNN (convolutional neural network) for its channel/seed
@@ -255,6 +250,9 @@ identical. v2 changes:
   adds an `lmmse-mismatched` estimator whose covariances come from assumed
   statistics (TDL-A, 100 ns, no mobility) rather than the true channel. The
   true-statistics `lmmse` row is still reported.
+- **Learned LMMSE:** `lmmse-learned: true` adds an estimator whose covariance is
+  estimated from the CNN's own training channels, so both learned methods see the
+  same data.
 
 All new options default to the v1 behavior, so v1 configs, datasets, and
 checkpoints are unchanged. Run it like v1:
@@ -265,8 +263,81 @@ python experiments/grid-neural-comparison-v2/run-experiment.py
 python experiments/grid-neural-comparison-v2/run-sweep.py
 ```
 
-v2 has only been smoke-tested on a small CPU run. It has no validated results
-yet; run it on a GPU before interpreting any numbers.
+Training one CNN takes a few minutes on a CPU. Scoring is slower because of
+Sionna's LMMSE and needs about 8 GB of memory, so do not score several seeds at
+once on a small machine.
+
+### Sweep: trained and tested on the same profile
+
+Mean NMSE at 5 dB over three seeds:
+
+| Trained and tested on | LS-lin | LMMSE, true statistics | LMMSE, mismatched | LMMSE, learned | CNN |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TDL-A, 5 dB | 0.2017 | 0.0416 | 0.1530 | 0.0372 | 0.0507 |
+| TDL-B, 5 dB | 0.2013 | 0.0414 | 0.1238 | 0.0379 | 0.0509 |
+| TDL-C, 5 dB | 0.2004 | 0.0422 | 0.0871 | 0.0383 | 0.0503 |
+
+The learned LMMSE beats the CNN on every profile, SNR, and seed. The CNN beats
+LS-lin everywhere.
+
+### Test on unseen channels without retraining
+
+```bash
+python experiments/grid-neural-comparison-v2/run-ood.py --seeds 42 1042 2042
+```
+
+This trains one CNN per seed on TDL-A (300 ns, 200 Hz), then scores it under the
+conditions in the config's `ood` block. Mean NMSE at 5 dB over three seeds:
+
+| Test condition (no retraining) | LS-lin | LMMSE, true statistics | LMMSE, mismatched | LMMSE, learned | CNN |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| in-distribution, 5 dB | 0.2017 | 0.0416 | 0.1530 | 0.0372 | 0.0507 |
+| profile-tdl-b, 5 dB | 0.2013 | 0.0414 | 0.1238 | 0.0535 | 0.0512 |
+| profile-tdl-c, 5 dB | 0.2004 | 0.0422 | 0.0871 | 0.0571 | 0.0536 |
+| delay-100ns, 5 dB | 0.2022 | 0.0227 | 0.0324 | 0.0473 | 0.0473 |
+| delay-1000ns, 5 dB | 0.2361 | 0.0631 | 0.3462 | 0.2384 | 0.1790 |
+| doppler-0hz, 5 dB | 0.2003 | 0.0330 | 0.1386 | 0.0339 | 0.0453 |
+| doppler-400hz, 5 dB | 0.2037 | 0.0477 | 0.1936 | 0.0470 | 0.0660 |
+| delay-1000ns-doppler-400hz, 5 dB | 0.2379 | 0.0724 | 0.3795 | 0.2650 | 0.1935 |
+
+With the same training data, the learned LMMSE beats the CNN at every SNR when the
+test channel matches training. The CNN is more robust when the delay spread is
+much longer than in training, but at 10 and 15 dB plain LS-lin beats both there.
+The CNN also loses to the learned LMMSE at SNRs outside its training range.
+
+![NMSE under channel shift](results/figures/grid-neural-comparison-v2-ood-nmse.png)
+
+### Training-set and model size
+
+```bash
+python experiments/grid-neural-comparison-v2/run-ablation.py
+python experiments/grid-neural-comparison-v2/run-latency.py
+```
+
+Trained and tested on TDL-A, three seeds, mean NMSE at 5 dB:
+
+| Training grids | 50 | 150 | 500 | 1,500 | 5,600 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| LMMSE, learned | 0.0390 | 0.0377 | 0.0373 | 0.0372 | 0.0372 |
+| CNN, 32 filters | 0.0654 | 0.0584 | 0.0536 | 0.0513 | 0.0507 |
+
+| Estimator | NMSE at 5 dB | Stored real values | Real multiplies per grid | ms per grid, one at a time | ms per grid, batch of 32 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| LMMSE, learned | 0.0372 | 298,368 | 0.6 M | 0.07 | 0.01 |
+| CNN, 8 filters | 0.0578 | 2,122 | 4.2 M | 0.7 | 0.2 |
+| CNN, 16 filters | 0.0531 | 7,698 | 15.4 M | 0.6 | 0.4 |
+| CNN, 32 filters | 0.0507 | 29,218 | 58.6 M | 1.1 | 0.9 |
+| CNN, 64 filters | 0.0499 | 113,730 | 228.8 M | 3.2 | 5.0 |
+
+The learned LMMSE beats the CNN at every training-set size, model size, SNR, and
+seed. With 50 training grids it still beats the 64-filter CNN trained on 5,600. The
+CNN stores fewer numbers but needs far more compute. Timings are rough, from one
+server CPU thread.
+
+![NMSE against training-set and model size](results/figures/grid-neural-comparison-v2-ablation-nmse.png)
+
+All SNRs, provenance, and limits are in
+[`docs/current-status.md`](docs/current-status.md).
 
 ## Inspect or regenerate the dataset
 
@@ -322,6 +393,12 @@ mapping and boundaries.
   remains stronger.
 - LMMSE now uses a covariance matrix estimated from channel realizations; it is
   only as good as that covariance assumption and the data it is estimated from.
+- The grid simulation applies the channel in the frequency domain, so it does not
+  model inter-symbol interference from paths longer than the cyclic prefix. This
+  matters most for the 1000 ns delay-spread test.
+- The v1 sweep used seeds 42, 43, and 44, whose training channels almost completely
+  overlap. The averages are valid, but the seed-to-seed spread is understated. All v2
+  results use independent seeds.
 - BER (bit error rate) is implemented as a metric utility but is not yet
   connected to an end-to-end coded OFDM (orthogonal frequency-division
   multiplexing) receiver.

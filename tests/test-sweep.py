@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from channel_estimation.config import load_config
 from channel_estimation.sweep import (
+    DEFAULT_SEEDS,
     build_sweep_config,
     summarize_estimator_rows,
     summarize_neural_margins,
@@ -109,3 +113,14 @@ def test_build_sweep_config_isolates_dataset_and_checkpoint_paths():
     assert config["training"]["dataset-path"].endswith("tdl-b-seed-43-dataset.npz")
     assert config["neural"]["checkpoint-path"] == config["training"]["checkpoint-path"]
     assert base_config["experiment"]["channel-model"] == "tdl-a"
+
+
+def test_default_seeds_give_disjoint_generation_seeds():
+    """each batch uses ``random-seed + batch index``, so close seeds share channels."""
+    experiments = Path(__file__).resolve().parents[1] / "experiments"
+    for name in ("grid-neural-comparison-v1", "grid-neural-comparison-v2"):
+        config = load_config(experiments / name / "config.yaml")
+        generation = config["training"]["dataset-generation"]
+        num_batches = -(-generation["num-samples"] // generation.get("batch-size", 256))
+        gaps = [b - a for a, b in zip(DEFAULT_SEEDS, DEFAULT_SEEDS[1:])]
+        assert min(gaps) >= num_batches

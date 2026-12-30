@@ -1,6 +1,6 @@
 """classical channel-estimation baselines.
 
-three baselines live here:
+this module provides:
 
 * ``least_squares_estimate`` -- the scalar ``h_hat = y / x`` estimate used by the
   original pilot-observation model and the fast numpy tests.
@@ -9,7 +9,9 @@ three baselines live here:
   implemented in numpy so it is fully testable without the ml stack.
 * ``grid_ls_estimate`` -- least-squares estimation with interpolation over a full
   sionna ofdm resource grid. this wraps sionna's ``LSChannelEstimator`` and is
-  imported lazily; it has not been executed in this environment.
+  imported lazily.
+* ``learned_grid_lmmse_estimate`` -- full-grid lmmse whose covariance is
+  estimated from training channels instead of taken from the channel model.
 """
 
 from __future__ import annotations
@@ -95,6 +97,41 @@ def lmmse_estimate(
     return np.asarray(h_ls @ weight.T)
 
 
+def learned_grid_lmmse_estimate(
+    ls_grid: ArrayLike,
+    channel_covariance: ArrayLike,
+    pilot_mask: ArrayLike,
+    noise_power: float,
+) -> NDArray[np.complexfloating]:
+    """Estimate a full grid from its pilots with a data-estimated covariance.
+
+    ``ls_grid`` is an interpolated least-squares estimate shaped ``(batch,
+    symbols, subcarriers)``; only its values at ``pilot_mask`` are used, where
+    interpolation leaves the raw estimate ``h + n`` unchanged (unit-power
+    pilots). ``channel_covariance`` covers the flattened grid, for example
+    ``estimate_channel_covariance`` applied to the CNN's training targets, so
+    this baseline sees the same data as the CNN and no channel-model knowledge.
+    the estimate is ``h_hat = R_gp (R_pp + sigma^2 I)^-1 h_p``.
+    """
+    ls = np.asarray(ls_grid)
+    mask = np.asarray(pilot_mask, dtype=bool)
+    covariance = np.asarray(channel_covariance)
+    if not np.isfinite(noise_power) or noise_power <= 0:
+        raise ValueError("noise_power must be a positive finite value.")
+    if ls.ndim != 3 or ls.shape[1:] != mask.shape:
+        raise ValueError("ls_grid must have shape (batch, *pilot_mask.shape).")
+    if covariance.shape != (mask.size, mask.size):
+        raise ValueError("channel_covariance must cover the flattened grid.")
+    pilots = mask.ravel()
+    if not pilots.any():
+        raise ValueError("pilot_mask must contain at least one pilot.")
+    grid_pilot = covariance[:, pilots]
+    regularized = grid_pilot[pilots] + noise_power * np.eye(int(pilots.sum()))
+    # regularized is hermitian, so solving its transpose gives the weights.
+    weight = np.linalg.solve(regularized.T, grid_pilot.T).T
+    return np.asarray(ls[:, mask] @ weight.T).reshape(ls.shape)
+
+
 def grid_ls_estimate(
     received_grid: Any,
     noise_power: float,
@@ -108,10 +145,10 @@ def grid_ls_estimate(
     resource element from the pilot observations. ``received_grid`` must be the
     sionna-shaped received grid and ``resource_grid`` the matching
     ``ResourceGrid``. ``interpolation_type`` is ``"nn"`` (nearest) or ``"lin"``
-    (linear). returns a numpy array; not executed in this environment.
+    (linear). returns a numpy array.
     """
-    if interpolation_type not in ("nn", "lin", "lin_time_avg"):
-        raise ValueError("interpolation_type must be 'nn', 'lin', or 'lin_time_avg'.")
+    if interpolation_type not in ("nn", "lin"):
+        raise ValueError("interpolation_type must be 'nn' or 'lin'.")
     try:
         from sionna.phy.ofdm import LSChannelEstimator
     except ImportError as exc:  # pragma: no cover - requires ml stack

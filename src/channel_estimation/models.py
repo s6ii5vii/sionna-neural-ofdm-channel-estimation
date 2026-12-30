@@ -12,7 +12,7 @@ both accept and return tensors with a trailing real/imaginary axis so they match
 the numpy ``.npz`` datasets directly; the channels-first permutation that PyTorch
 convolutions expect happens inside the modules. torch is imported lazily so the
 classical baseline, metrics, dataset, and config code stay usable without the ml
-stack. these modules have not been executed in this environment.
+stack.
 """
 
 from __future__ import annotations

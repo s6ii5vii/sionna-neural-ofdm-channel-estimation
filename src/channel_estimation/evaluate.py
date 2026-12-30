@@ -5,13 +5,19 @@ from __future__ import annotations
 import argparse
 import csv
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 import numpy as np
 
-from .baselines import grid_lmmse_estimate, grid_ls_estimate, least_squares_estimate
+from .baselines import (
+    estimate_channel_covariance,
+    grid_lmmse_estimate,
+    grid_ls_estimate,
+    learned_grid_lmmse_estimate,
+    least_squares_estimate,
+)
 from .config import load_config, resolve_path
-from .dataset import complex_to_features, features_to_complex
+from .dataset import complex_to_features, features_to_complex, load_npz_dataset
 from .metrics import normalized_mean_squared_error
 from .ofdm import (
     generate_pilot_symbols,
@@ -19,7 +25,7 @@ from .ofdm import (
     pilot_indices,
     simulate_pilot_observations,
 )
-from .plotting import save_nmse_comparison, save_nmse_vs_snr
+from .plotting import save_nmse_comparison
 
 
 def evaluate_ls(config: dict[str, Any]) -> list[dict[str, float | int]]:
@@ -47,11 +53,6 @@ def evaluate_ls(config: dict[str, Any]) -> list[dict[str, float | int]]:
             }
         )
     return rows
-
-
-def _squeeze_batch_grid(array: np.ndarray) -> np.ndarray:
-    """Reduce a sionna grid tensor (already numpy) to (batch, symbols, sc)."""
-    return array.reshape((array.shape[0], *array.shape[-2:]))
 
 
 def _load_neural_estimator(config: dict[str, Any]) -> Any:
@@ -116,6 +117,13 @@ def _neural_predict(
     return features_to_complex(predictions.cpu().numpy())
 
 
+def _training_channel_covariance(config: dict[str, Any]) -> np.ndarray:
+    """Estimate the flattened-grid covariance from the CNN's training targets."""
+    path = resolve_path(config, config["training"]["dataset-path"])
+    channels = features_to_complex(load_npz_dataset(path)["y_train"])
+    return estimate_channel_covariance(channels.reshape(len(channels), -1))
+
+
 def _neural_input_grid(
     input_source: str,
     y: Any,
@@ -123,18 +131,20 @@ def _neural_input_grid(
     resource_grid: Any,
 ) -> np.ndarray:
     """Build the complex grid representation consumed by the neural estimator."""
-    from .sionna_ofdm import to_numpy
+    from .sionna_ofdm import squeeze_grid
 
     if input_source == "received":
-        return _squeeze_batch_grid(to_numpy(y))
+        return squeeze_grid(y)
     if input_source in ("ls-nn", "ls-lin"):
         interpolation = input_source.removeprefix("ls-")
         h_hat = grid_ls_estimate(y, no, resource_grid, interpolation_type=interpolation)
-        return _squeeze_batch_grid(h_hat)
+        return squeeze_grid(h_hat)
     raise ValueError("neural.input-source must be 'received', 'ls-nn', or 'ls-lin'.")
 
 
-def evaluate_grid_baselines(config: dict[str, Any]) -> list[dict[str, float | int | str]]:
+def evaluate_grid_baselines(
+    config: dict[str, Any], *, sionna_lmmse: bool = True
+) -> list[dict[str, float | int | str]]:
     """Evaluate grid channel estimators across SNR on a full resource grid.
 
     for each configured SNR this simulates a batch on the ofdm resource grid and
@@ -142,26 +152,42 @@ def evaluate_grid_baselines(config: dict[str, Any]) -> list[dict[str, float | in
     interpolation, reporting NMSE against the true frequency-domain channel. if
     the config includes a ``neural`` block referencing a trained checkpoint, the
     convolutional grid estimator is scored at the same SNRs so all three curves
-    land on one plot.
+    land on one plot. ``sionna_lmmse=False`` skips the slow sionna LMMSE rows
+    (``lmmse`` and ``lmmse-mismatched``), which do not depend on training data.
 
     requires the ml stack (Sionna 2.x, which uses PyTorch); ``sionna_ofdm`` is
-    imported lazily. not executed in this environment.
+    imported lazily.
     """
     from .sionna_ofdm import (
         GridSpec,
         assumed_channel_spec,
         simulate_grid_tensors,
+        sparse_pilot_mask,
+        squeeze_grid,
         to_numpy,
     )
 
     experiment = config["experiment"]
     spec = GridSpec.from_experiment(experiment)
     assumed = experiment.get("lmmse-assumed")
-    mismatched_spec = assumed_channel_spec(spec, assumed) if assumed else None
+    mismatched_spec = (
+        assumed_channel_spec(spec, assumed) if assumed and sionna_lmmse else None
+    )
     num_samples = experiment["num-samples"]
     seed = experiment["random-seed"]
 
     neural_bundle = _load_neural_estimator(config) if "neural" in config else None
+    learned_covariance = (
+        _training_channel_covariance(config)
+        if experiment.get("lmmse-learned")
+        else None
+    )
+    pilot_mask = sparse_pilot_mask(
+        spec.num_ofdm_symbols,
+        spec.num_subcarriers,
+        spec.pilot_ofdm_symbol_indices,
+        spec.pilot_subcarrier_spacing,
+    )
 
     rows: list[dict[str, float | int | str]] = []
     for snr_db in experiment["snr-db"]:
@@ -181,7 +207,7 @@ def evaluate_grid_baselines(config: dict[str, Any]) -> list[dict[str, float | in
                     "num-samples": int(num_samples),
                 }
             )
-        if spec.channel_kind.startswith("tdl-"):
+        if sionna_lmmse and spec.channel_kind.startswith("tdl-"):
             h_hat_lmmse = grid_lmmse_estimate(y, no, resource_grid, spec)
             rows.append(
                 {
@@ -207,11 +233,26 @@ def evaluate_grid_baselines(config: dict[str, Any]) -> list[dict[str, float | in
                     "num-samples": int(num_samples),
                 }
             )
+        if learned_covariance is not None:
+            # h_hat still holds the ls-lin estimate from the loop above.
+            h_hat_learned = learned_grid_lmmse_estimate(
+                squeeze_grid(h_hat), learned_covariance, pilot_mask, no
+            )
+            rows.append(
+                {
+                    "estimator": "lmmse-learned",
+                    "snr-db": float(snr_db),
+                    "nmse": normalized_mean_squared_error(
+                        squeeze_grid(h_freq_np), h_hat_learned
+                    ),
+                    "num-samples": int(num_samples),
+                }
+            )
         if neural_bundle is not None:
             model, device, torch_module = neural_bundle
             input_source = str(config["neural"].get("input-source", "received"))
             neural_input = _neural_input_grid(input_source, y, no, resource_grid)
-            h_true_squeezed = _squeeze_batch_grid(h_freq_np)
+            h_true_squeezed = squeeze_grid(h_freq_np)
             h_hat_neural = _neural_predict(
                 torch_module, model, device, neural_input, float(snr_db)
             )
@@ -228,7 +269,9 @@ def evaluate_grid_baselines(config: dict[str, Any]) -> list[dict[str, float | in
     return rows
 
 
-def write_metrics_table(rows: list[dict[str, float | int]], path: Path) -> Path:
+def write_metrics_table(
+    rows: Sequence[dict[str, float | int | str]], path: Path
+) -> Path:
     """Write experiment metrics as CSV."""
     if not rows:
         raise ValueError("No metrics were produced.")
@@ -267,10 +310,10 @@ def run_evaluation(config_path: str | Path) -> dict[str, Path]:
 
     rows = evaluate_ls(config)
     write_metrics_table(rows, table_path)
-    save_nmse_vs_snr(
-        [row["snr-db"] for row in rows],
-        [row["nmse"] for row in rows],
+    save_nmse_comparison(
+        {"ls": ([row["snr-db"] for row in rows], [row["nmse"] for row in rows])},
         figure_path,
+        title="Least-Squares Channel Estimation",
     )
     return {"table": table_path, "figure": figure_path}
 
