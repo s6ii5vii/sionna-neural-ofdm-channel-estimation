@@ -36,7 +36,7 @@ narrow subcarriers and can be implemented with the discrete Fourier transform [1
 When the cyclic prefix is longer than the channel's delays and the channel changes
 little within one symbol, each resource element sees a single complex gain:
 
-$$Y[k,l] = H[k,l]\,X[k,l] + N[k,l]$$
+$$Y[k,l] = H[k,l] X[k,l] + N[k,l]$$
 
 Here $k$ is the subcarrier, $l$ the OFDM symbol, and $N$ is AWGN (additive white
 Gaussian noise) with variance $\sigma^2$. The receiver knows $X$ only at the pilots.
