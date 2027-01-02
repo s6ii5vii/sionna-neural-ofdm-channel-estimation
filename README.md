@@ -240,6 +240,13 @@ retraining. Full tables, including CP 48, are listed in
 [results/README.md](results/README.md) and described in
 [`docs/results.md`](docs/results.md#grid-comparison-v3-3-seeds).
 
+## Hybrid experiment (v4, results pending)
+
+v4 trains a residual CNN that starts from robust LMMSE and learns a correction.
+The design and the pending status are in [`docs/v4-hybrid.md`](docs/v4-hybrid.md).
+The owner runs the three seeds; this repository currently contains the code and
+a smoke check only.
+
 ## Earlier experiment (v1)
 
 v1 is an easier setup: 72 subcarriers, 100 ns delay spread, no mobility, and pilots on

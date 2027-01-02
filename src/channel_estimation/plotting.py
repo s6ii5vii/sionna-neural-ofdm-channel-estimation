@@ -349,3 +349,91 @@ def save_mismatch_headline(
     figure.savefig(path, dpi=160)
     plt.close(figure)
     return path
+
+
+def save_hybrid_headline(
+    summary_rows: Sequence[Mapping[str, object]],
+    output_path: str | Path,
+    *,
+    headline_snr_db: float = 5.0,
+    cyclic_prefix_length: int | None = None,
+    title: str = "hybrid NMSE versus test delay spread",
+) -> Path:
+    """Save the v4 headline figure for the hybrid estimator.
+
+    the two panels are clean and mixed training. lines are the hybrid, the
+    released v3 CNN when present, learned lmmse, robust lmmse, ls-lin, and the
+    oracle.
+    """
+    import matplotlib.pyplot as plt
+
+    if not summary_rows:
+        raise ValueError("summary_rows must contain at least one row.")
+    prefixes = sorted(
+        {
+            int(str(row["condition"]).rsplit("-cp", 1)[-1])
+            for row in summary_rows
+            if str(row.get("axis", "")) == "delay" and "-cp" in str(row["condition"])
+        }
+    )
+    if cyclic_prefix_length is None:
+        if not prefixes:
+            raise ValueError("headline figure needs delay-spread rows.")
+        cyclic_prefix_length = 6 if 6 in prefixes else prefixes[0]
+
+    regimes = [
+        regime
+        for regime in ("clean", "mixed")
+        if any(
+            str(row["training-regime"]) == regime and str(row.get("axis", "")) == "delay"
+            for row in summary_rows
+        )
+    ]
+    if not regimes:
+        raise ValueError("headline figure needs delay-spread rows.")
+
+    estimators = (
+        ("neural-hybrid", "hybrid"),
+        ("neural-cnn-v3", "v3 CNN"),
+        ("lmmse-learned", "learned LMMSE"),
+        ("lmmse-robust", "robust LMMSE"),
+        ("ls-lin", "LS-lin"),
+        ("lmmse-oracle", "oracle"),
+    )
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    figure, axes = plt.subplots(
+        1, len(regimes), figsize=(6.2 * len(regimes), 4.4), squeeze=False, sharey=True
+    )
+    for axis, regime in zip(axes[0], regimes):
+        for estimator, label in estimators:
+            points = []
+            for row in summary_rows:
+                condition = str(row["condition"])
+                if (
+                    str(row.get("axis", "")) == "delay"
+                    and str(row["training-regime"]) == regime
+                    and str(row["estimator"]) == estimator
+                    and float(row["snr-db"]) == headline_snr_db
+                    and condition.startswith("tdl-a-")
+                    and condition.endswith(f"-cp{cyclic_prefix_length}")
+                ):
+                    delay = float(condition.split("-")[2].removesuffix("ns"))
+                    points.append((delay, float(row["nmse-mean"])))
+            if not points:
+                continue
+            delays, values = zip(*sorted(points))
+            axis.semilogy(delays, values, marker="o", label=label)
+        axis.set_xlabel("test delay spread (ns)")
+        axis.set_title(
+            "trained at 300 ns only" if regime == "clean" else "mixed 100-1000 ns training"
+        )
+        axis.grid(True, which="both", alpha=0.35)
+        axis.legend(fontsize=8)
+    axes[0][0].set_ylabel("NMSE")
+    figure.suptitle(f"{title} at {headline_snr_db:g} dB, CP {cyclic_prefix_length}")
+    figure.tight_layout()
+    figure.savefig(path, dpi=160)
+    plt.close(figure)
+    return path
+

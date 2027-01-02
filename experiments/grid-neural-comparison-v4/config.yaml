@@ -1,0 +1,72 @@
+# v4 trains a hybrid residual CNN that starts from robust lmmse and learns a
+# correction. the test grid, seeds, cyclic prefixes, and win baselines match v3.
+# cfo points are scored, but they are not counted as wins.
+experiment:
+  name: grid-neural-comparison-v4
+  description: Hybrid residual CNN that corrects robust LMMSE under the v3 mismatch grid.
+  num-subcarriers: 144
+  num-ofdm-symbols: 14
+  pilot-ofdm-symbol-indices: [2, 11]
+  pilot-subcarrier-spacing: 4
+  channel-model: tdl-a
+  delay-spread-ns: 300
+  max-doppler-hz: 200
+  cyclic-prefix-length: 6
+  channel-path: time
+  cfo-normalized: 0.0
+  snr-db: [-5, 0, 5, 10, 15]
+  num-samples: 1000
+  evaluation-batch-size: 64
+  model-parameter-target: 50000
+  random-seed: 100042
+  lmmse-learned: true
+  lmmse-robust: true
+  lmmse-oracle: true
+
+training:
+  dataset-path: data/channel-estimation-grid-v4-dataset.npz
+  hybrid-dataset-path: data/channel-estimation-grid-v4-hybrid-dataset.npz
+  hidden-units: 32
+  num-layers: 4
+  dilations: [1, 2, 4, 8]
+  residual: true
+  snr-input: true
+  dropout-rate: 0.0
+  epochs: 30
+  batch-size: 32
+  learning-rate: 0.001
+  model-seed: 50042
+  checkpoint-path: results/checkpoints/grid-neural-comparison-v4.pt
+  dataset-generation:
+    num-samples: 8000
+    snr-db: [-5, 15]
+    batch-size: 50
+    random-seed: 42
+    input-source: ls-lin
+
+neural:
+  checkpoint-path: results/checkpoints/grid-neural-comparison-v4.pt
+  filters: 32
+  num-layers: 4
+  dilations: [1, 2, 4, 8]
+  residual: true
+  snr-input: true
+  input-source: ls-lin
+
+mismatch:
+  seeds: [42, 1042, 2042]
+  headline-snr-db: 5
+  delay-spread-ns: [100, 200, 300, 400, 500, 600, 800, 1000, 1200, 1500]
+  extra-tdl-c-delay-spread-ns: [600, 1000, 1500]
+  cyclic-prefix-lengths: [6, 48]
+  mixed-delay-spread-ns: [100, 1000]
+  mixed-extra-profiles: [tdl-b, tdl-c]
+  mixed-extra-delay-spread-ns: 300
+  cfo-normalized: [0, 0.02, 0.05, 0.1, 0.2]
+  robust-delay-spread-ns: [100, 1500]
+  robust-delay-step-ns: 100
+  training-regimes: [clean, mixed]
+
+output:
+  figures-dir: results/figures
+  tables-dir: results/tables

@@ -153,3 +153,93 @@ def _validate_dilations(
 def count_parameters(model: Any) -> int:
     """Return the number of trainable parameters in a torch module."""
     return int(sum(p.numel() for p in model.parameters() if p.requires_grad))
+
+
+def build_hybrid_estimator(
+    num_ofdm_symbols: int,
+    num_subcarriers: int,
+    *,
+    filters: int = 32,
+    num_layers: int = 4,
+    dropout_rate: float = 0.0,
+    dilations: tuple[int, ...] | list[int] | None = None,
+    snr_input: bool = True,
+    zero_init_output: bool = True,
+) -> Any:
+    """Build a residual CNN that corrects a robust lmmse estimate.
+
+    the network sees the robust estimate, the ls-lin estimate, and optionally
+    an snr plane. it predicts a correction that is added to the robust estimate.
+    with ``zero_init_output`` the last convolution starts at zero, so the
+    untrained model equals robust lmmse.
+    """
+    if (
+        not isinstance(num_ofdm_symbols, int)
+        or isinstance(num_ofdm_symbols, bool)
+        or num_ofdm_symbols <= 0
+        or not isinstance(num_subcarriers, int)
+        or isinstance(num_subcarriers, bool)
+        or num_subcarriers <= 0
+        or not isinstance(filters, int)
+        or isinstance(filters, bool)
+        or filters <= 0
+        or not isinstance(num_layers, int)
+        or isinstance(num_layers, bool)
+        or num_layers <= 0
+    ):
+        raise ValueError(
+            "num_ofdm_symbols, num_subcarriers, filters, and num_layers must be "
+            "positive integers."
+        )
+    _validate_common(dropout_rate)
+    layer_dilations = _validate_dilations(dilations, num_layers)
+    torch = _import_torch()
+    nn = torch.nn
+
+    class HybridEstimator(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.snr_input = bool(snr_input)
+            self.zero_init_output = bool(zero_init_output)
+            layers: list[Any] = []
+            in_channels = 5 if self.snr_input else 4
+            for dilation in layer_dilations:
+                layers.append(
+                    nn.Conv2d(
+                        in_channels,
+                        filters,
+                        kernel_size=3,
+                        padding=dilation,
+                        dilation=dilation,
+                    )
+                )
+                layers.append(nn.ReLU())
+                if dropout_rate:
+                    layers.append(nn.Dropout(dropout_rate))
+                in_channels = filters
+            layers.append(nn.Conv2d(in_channels, 2, kernel_size=3, padding=1))
+            self.net = nn.Sequential(*layers)
+            if self.zero_init_output:
+                nn.init.zeros_(self.net[-1].weight)
+                nn.init.zeros_(self.net[-1].bias)
+
+        def forward(
+            self,
+            robust: Any,
+            ls_grid: Any,
+            snr_db: Any | None = None,
+        ) -> Any:
+            features = torch.cat(
+                (robust.permute(0, 3, 1, 2), ls_grid.permute(0, 3, 1, 2)),
+                dim=1,
+            )
+            if self.snr_input:
+                if snr_db is None:
+                    raise ValueError("This model was built with snr_input=True.")
+                plane = (snr_db.to(features.dtype) / 10.0).reshape(-1, 1, 1, 1)
+                plane = plane.expand(-1, 1, *features.shape[2:])
+                features = torch.cat((features, plane), dim=1)
+            correction = self.net(features).permute(0, 2, 3, 1)
+            return robust + correction
+
+    return HybridEstimator()
