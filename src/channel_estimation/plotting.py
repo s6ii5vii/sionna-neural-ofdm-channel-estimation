@@ -192,23 +192,13 @@ def _headline_points(
     return sorted(points)
 
 
-def _crossover_delay(
-    cnn: Sequence[tuple[float, float]],
-    classical: Sequence[tuple[float, float]],
-) -> float | None:
-    """Return the first delay where the CNN curve crosses the classical curve."""
-    classical_map = dict(classical)
-    previous = None
-    for delay, cnn_nmse in cnn:
-        if delay not in classical_map:
-            continue
-        delta = cnn_nmse - classical_map[delay]
-        if previous is not None and previous[1] == 0:
-            return previous[0]
-        if previous is not None and previous[1] * delta < 0:
-            return delay
-        previous = (delay, delta)
-    return None
+_MISMATCH_STYLES = {
+    "neural-cnn": dict(color="black", linestyle="-", marker="o", linewidth=1.8),
+    "lmmse-learned": dict(color="0.3", linestyle="--", marker="s", linewidth=1.3),
+    "lmmse-robust": dict(color="0.1", linestyle="-.", marker="^", linewidth=1.3),
+    "ls-lin": dict(color="0.5", linestyle=":", marker="D", linewidth=1.6),
+    "lmmse-oracle": dict(color="0.45", linestyle=(0, (5, 2, 1, 2)), marker="x", linewidth=1.3),
+}
 
 
 def save_mismatch_headline(
@@ -219,17 +209,32 @@ def save_mismatch_headline(
     cyclic_prefix_length: int | None = None,
     title: str = "NMSE versus test delay spread",
 ) -> Path:
-    """Save the v3 headline figure: delay-spread panels plus a CFO inset.
+    """Save the v3 headline figure: delay-spread panels plus a CFO panel.
 
-    the left panel is clean training at 300 ns; the right panel is mixed
-    training. each panel plots CNN, learned LMMSE, robust LMMSE, LS-lin, and
-    the oracle at ``headline_snr_db``. a crossover mark is drawn where the CNN
-    first beats the best of the three classical estimators.
+    the first panel is clean training at 300 ns; the second is mixed training.
+    each panel plots CNN, learned LMMSE, robust LMMSE, LS-lin, and the oracle at
+    ``headline_snr_db``. with several seeds, shaded bands show one standard
+    deviation across seeds.
     """
     import matplotlib.pyplot as plt
 
     if not summary_rows:
         raise ValueError("summary_rows must contain at least one row.")
+
+    runs = max(int(row.get("num-runs", 1)) for row in summary_rows)
+
+    def draw(axis, xs, values, spreads, estimator, label):
+        style = dict(_MISMATCH_STYLES[estimator])
+        axis.semilogy(xs, values, label=label, markersize=4, **style)
+        if runs > 1:
+            axis.fill_between(
+                xs,
+                [max(value - spread, value * 1e-3) for value, spread in zip(values, spreads)],
+                [value + spread for value, spread in zip(values, spreads)],
+                color=style["color"],
+                alpha=0.13,
+                linewidth=0,
+            )
 
     prefixes = sorted(
         {
@@ -256,12 +261,19 @@ def save_mismatch_headline(
 
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    cfo_rows = [
+        row
+        for row in summary_rows
+        if str(row.get("axis", "")) == "cfo"
+        and str(row["training-regime"]) == "clean"
+        and float(row["snr-db"]) == headline_snr_db
+        and str(row["condition"]).endswith(f"-cp{cyclic_prefix_length}")
+    ]
+    panel_count = len(regimes) + (1 if cfo_rows else 0)
     figure, axes = plt.subplots(
-        1, len(regimes), figsize=(6.2 * len(regimes), 4.4), squeeze=False, sharey=True
+        1, panel_count, figsize=(4.6 * panel_count, 4.6), squeeze=False, sharey=True
     )
     for axis, regime in zip(axes[0], regimes):
-        classical_best: dict[float, float] = {}
-        cnn_points: list[tuple[float, float]] = []
         for estimator, label in _HEADLINE_ESTIMATORS:
             points = _headline_points(
                 summary_rows,
@@ -273,59 +285,67 @@ def save_mismatch_headline(
             if not points:
                 continue
             delays, values = zip(*points)
-            axis.semilogy(delays, values, marker="o", label=label)
-            if estimator == "neural-cnn":
-                cnn_points = points
-            if estimator in ("lmmse-learned", "lmmse-robust", "ls-lin"):
-                for delay, value in points:
-                    classical_best[delay] = min(classical_best.get(delay, value), value)
-        crossover = _crossover_delay(cnn_points, sorted(classical_best.items()))
-        if crossover is not None:
-            axis.axvline(crossover, color="0.3", linestyle="--", linewidth=1)
-            axis.text(
-                crossover,
-                axis.get_ylim()[1],
-                f" crossover {crossover:g} ns",
-                va="top",
-                fontsize=8,
+            spread_by_delay = {
+                float(str(row["condition"]).split("-")[2].removesuffix("ns")):
+                    float(row.get("nmse-std", 0.0))
+                for row in summary_rows
+                if str(row.get("axis", "delay")) == "delay"
+                and str(row["training-regime"]) == regime
+                and str(row["estimator"]) == estimator
+                and float(row["snr-db"]) == headline_snr_db
+                and str(row["condition"]).startswith("tdl-a-")
+                and str(row["condition"]).endswith(f"-cp{cyclic_prefix_length}")
+            }
+            draw(
+                axis, delays, values,
+                [spread_by_delay[delay] for delay in delays],
+                estimator, label,
             )
         axis.set_xlabel("test delay spread (ns)")
         axis.set_title(
             "trained at 300 ns only" if regime == "clean" else "mixed 100-1000 ns training"
         )
         axis.grid(True, which="both", alpha=0.35)
-        axis.legend(fontsize=8)
     axes[0][0].set_ylabel("NMSE")
 
-    cfo_rows = [
-        row
-        for row in summary_rows
-        if str(row.get("axis", "")) == "cfo"
-        and str(row["training-regime"]) == "clean"
-        and float(row["snr-db"]) == headline_snr_db
-        and str(row["condition"]).endswith(f"-cp{cyclic_prefix_length}")
-    ]
     if cfo_rows:
-        inset = axes[0][-1].inset_axes((0.55, 0.55, 0.42, 0.40))
+        cfo_axis = axes[0][-1]
         for estimator, label in _HEADLINE_ESTIMATORS:
-            points = sorted(
+            cfo_points = sorted(
                 (
                     float(str(row["condition"]).split("-")[1].replace("p", ".")),
                     float(row["nmse-mean"]),
+                    float(row.get("nmse-std", 0.0)),
                 )
                 for row in cfo_rows
                 if str(row["estimator"]) == estimator
             )
-            if points:
-                xs, ys = zip(*points)
-                inset.semilogy(xs, ys, marker=".", label=label)
-        inset.set_title("CFO", fontsize=8)
-        inset.tick_params(labelsize=7)
-        inset.grid(True, which="both", alpha=0.3)
+            if cfo_points:
+                xs, ys, spreads = zip(*cfo_points)
+                draw(cfo_axis, xs, ys, spreads, estimator, label)
+        cfo_axis.set_title("frequency offset, trained at 300 ns")
+        cfo_axis.set_xlabel("CFO / subcarrier spacing")
+        cfo_axis.set_yscale("log")
+        cfo_axis.grid(True, which="both", alpha=0.35)
 
-    figure.suptitle(f"{title} at {headline_snr_db:g} dB, CP {cyclic_prefix_length}")
-    figure.tight_layout()
+    heading = f"{title} at {headline_snr_db:g} dB, CP {cyclic_prefix_length}"
+    if runs > 1:
+        heading += f"\nmean over {runs} seeds; shaded bands: ±1 standard deviation"
+    figure.suptitle(heading)
+    handles: dict[str, object] = {}
+    for axis in axes[0]:
+        axis.spines["top"].set_visible(False)
+        axis.spines["right"].set_visible(False)
+        for handle, label in zip(*axis.get_legend_handles_labels()):
+            handles.setdefault(label, handle)
+    figure.tight_layout(rect=(0, 0.09, 1, 1))
+    figure.legend(
+        list(handles.values()),
+        list(handles),
+        loc="lower center",
+        ncols=len(handles),
+        frameon=False,
+    )
     figure.savefig(path, dpi=160)
     plt.close(figure)
     return path
-

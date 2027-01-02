@@ -46,6 +46,13 @@ a reduced grid. The full command is:
 python experiments/grid-neural-comparison-v3/run-mismatch.py --seeds 42 1042 2042
 ```
 
+To rebuild the published three-seed tables and figure from the saved results,
+without retraining:
+
+```bash
+python experiments/grid-neural-comparison-v3/combine-mismatch.py
+```
+
 Space seeds by at least 1,000, as the defaults (42, 1042, 2042) do. Generation adds
 the batch index to the seed, so neighbouring seeds such as 42 and 43 share most of
 their training channels.

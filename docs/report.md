@@ -260,6 +260,8 @@ Mean NMSE at 5 dB over three seeds:
   assumptions are then nearly right, beats both up to 5 dB.
 - **1000 ns delay spread:** the CNN beats the learned LMMSE at every SNR, by 25%
   to 38%, but both degrade badly. Plain LS-lin beats both at 10 and 15 dB.
+  This gain holds only against the learned LMMSE trained at 300 ns; robust LMMSE
+  closes it in v3.
 - **SNR outside -5 to 15 dB:** the learned LMMSE wins. The CNN is twice as bad at
   -10 dB, and at 25 dB it loses even to LS-lin.
 - **Overall:** the CNN beats the learned LMMSE in 18 of 43 condition/SNR pairs and
@@ -340,7 +342,7 @@ For the v2 results:
   9.7 us at 1000 ns, longer than the 1.4 us cyclic prefix. A real receiver would
   have extra interference in those cases.
 
-## Mismatch study (v3, draft)
+## Mismatch study (v3, 3 seeds)
 
 v3 asks a narrower question than v2: under which mismatch conditions does the CNN
 beat a properly trained classical estimator, and by how much? The classical set
@@ -348,12 +350,24 @@ is learned LMMSE, robust LMMSE with a covariance averaged over 100-1500 ns, and
 LS-lin. The CNN wins a point only when it beats all three. Oracle LMMSE is
 reported as a reference, not as a win condition.
 
-The planned tests are a delay-spread sweep at cyclic prefixes of 6 and 48
-samples on a time-domain channel path, mixed delay-spread training from 100 to
-1000 ns, and a carrier-frequency-offset sweep. Seed 42 at CP 6 has been scored.
-On that run the clean CNN wins TDL-A at 400 ns and 5 dB, then loses to robust
-LMMSE at longer delay spreads. Mixed training removes that 400 ns win. This
-section stays a draft until CP 48 and the other two seeds finish.
+The completed tests cover seeds 42, 1042, and 2042: a delay-spread sweep at
+cyclic prefixes of 6 and 48 samples on a time-domain channel path, mixed
+delay-spread training from 100 to 1000 ns, and a carrier-frequency-offset sweep.
+The CNN wins 23, 23, and 25 of 330 points across the three seeds.
+
+- With clean training, the CNN beats every classical baseline on TDL-A at 400 ns,
+  at 5, 10, and 15 dB, in every seed and with both cyclic prefixes.
+- From 500 to 1500 ns on TDL-A, robust LMMSE beats the clean-trained CNN in every
+  test. At 1000 ns, 5 dB, and CP 6, mean NMSE is 0.1220 for robust LMMSE and
+  0.1881 for the CNN.
+- Mixed training lowers CNN NMSE at 1000 ns from 0.1881 to 0.1258, and learned
+  LMMSE from 0.2437 to 0.1147. Learned LMMSE gains more.
+- Fourteen wins per seed are frequency-offset tests. Every uncompensated
+  estimator fails there, so those wins do not show robustness.
+
+The v2 gain of 25–38% over learned LMMSE at 1000 ns holds only against a learned
+LMMSE that assumes the training channel. Robust LMMSE closes that gap. See
+[`docs/results.md`](results.md#grid-comparison-v3-3-seeds) for the tables.
 
 ## Future work
 
