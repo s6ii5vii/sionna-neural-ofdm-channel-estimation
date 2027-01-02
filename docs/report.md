@@ -340,6 +340,21 @@ For the v2 results:
   9.7 us at 1000 ns, longer than the 1.4 us cyclic prefix. A real receiver would
   have extra interference in those cases.
 
+## Mismatch study (v3, draft)
+
+v3 asks a narrower question than v2: under which mismatch conditions does the CNN
+beat a properly trained classical estimator, and by how much? The classical set
+is learned LMMSE, robust LMMSE with a covariance averaged over 100-1500 ns, and
+LS-lin. The CNN wins a point only when it beats all three. Oracle LMMSE is
+reported as a reference, not as a win condition.
+
+The planned tests are a delay-spread sweep at cyclic prefixes of 6 and 48
+samples on a time-domain channel path, mixed delay-spread training from 100 to
+1000 ns, and a carrier-frequency-offset sweep. Seed 42 at CP 6 has been scored.
+On that run the clean CNN wins TDL-A at 400 ns and 5 dB, then loses to robust
+LMMSE at longer delay spreads. Mixed training removes that 400 ns win. This
+section stays a draft until CP 48 and the other two seeds finish.
+
 ## Future work
 
 1. Add pilot-pattern ablations.

@@ -26,6 +26,10 @@ import numpy as np
 from numpy.typing import NDArray
 
 _VALID_CHANNEL_KINDS = ("tdl-a", "tdl-b", "tdl-c", "tdl-d", "tdl-e", "rayleigh")
+_VALID_CHANNEL_PATHS = ("frequency", "time")
+# tdl-a/b/c longest normalized tap is below 10; 12 leaves a margin for the
+# discrete-time sinc tails used by the time-domain channel.
+_TIME_PATH_DELAY_FACTOR = 12.0
 
 
 @dataclass(frozen=True)
@@ -48,6 +52,8 @@ class GridSpec:
     cyclic_prefix_length: int = 6
     num_bits_per_symbol: int = 2
     pilot_subcarrier_spacing: int = 1
+    channel_path: str = "frequency"
+    cfo_normalized: float = 0.0
 
     def __post_init__(self) -> None:
         if not isinstance(self.num_subcarriers, int) or self.num_subcarriers <= 0:
@@ -78,6 +84,25 @@ class GridSpec:
                 "pilot_subcarrier_spacing must be an integer between 1 and "
                 "num_subcarriers."
             )
+        if (
+            not isinstance(self.cyclic_prefix_length, int)
+            or isinstance(self.cyclic_prefix_length, bool)
+            or self.cyclic_prefix_length < 0
+            or self.cyclic_prefix_length > self.num_subcarriers
+        ):
+            raise ValueError(
+                "cyclic_prefix_length must be an integer between 0 and "
+                "num_subcarriers."
+            )
+        if self.channel_path not in _VALID_CHANNEL_PATHS:
+            raise ValueError(f"channel_path must be one of {_VALID_CHANNEL_PATHS}.")
+        if not np.isfinite(self.cfo_normalized):
+            raise ValueError("cfo_normalized must be a finite value.")
+        if self.channel_path == "frequency" and self.cfo_normalized != 0.0:
+            raise ValueError(
+                "a non-zero carrier-frequency offset needs the time-domain "
+                "channel path."
+            )
 
     @classmethod
     def from_experiment(cls, experiment: Mapping[str, Any]) -> "GridSpec":
@@ -90,6 +115,9 @@ class GridSpec:
             delay_spread_ns=float(experiment.get("delay-spread-ns", 100.0)),
             max_doppler_hz=float(experiment.get("max-doppler-hz", 0.0)),
             pilot_subcarrier_spacing=int(experiment.get("pilot-subcarrier-spacing", 1)),
+            cyclic_prefix_length=int(experiment.get("cyclic-prefix-length", 6)),
+            channel_path=str(experiment.get("channel-path", "frequency")),
+            cfo_normalized=float(experiment.get("cfo-normalized", 0.0)),
         )
 
 
@@ -222,12 +250,120 @@ def _doppler_to_speed(max_doppler_hz: float, carrier_frequency_hz: float) -> flo
     return float(max_doppler_hz * speed_of_light / carrier_frequency_hz)
 
 
+def _maximum_delay_spread_s(spec: GridSpec) -> float:
+    """Return a conservative maximum delay used by the time-domain channel."""
+    return _TIME_PATH_DELAY_FACTOR * float(spec.delay_spread_ns) * 1e-9
+
+
+def apply_cfo_time(
+    waveform: Any,
+    cfo_normalized: float,
+    num_subcarriers: int,
+) -> Any:
+    """Apply a carrier-frequency offset to a time-domain ofdm waveform.
+
+    ``cfo_normalized`` is the offset as a fraction of subcarrier spacing. the
+    phase of sample ``n`` is rotated by ``2 pi cfo n / n_fft``. a zero offset
+    returns the input unchanged.
+    """
+    if not np.isfinite(cfo_normalized):
+        raise ValueError("cfo_normalized must be a finite value.")
+    if cfo_normalized == 0.0:
+        return waveform
+    try:
+        import torch
+    except ImportError as exc:  # pragma: no cover - requires ml stack
+        raise ImportError("pytorch is required to apply a carrier-frequency offset.") from exc
+
+    n = torch.arange(waveform.shape[-1], device=waveform.device, dtype=waveform.real.dtype)
+    phase = torch.exp(1j * 2.0 * np.pi * float(cfo_normalized) * n / float(num_subcarriers))
+    return waveform * phase.to(dtype=waveform.dtype)
+
+
+def _simulate_frequency_path(
+    spec: GridSpec,
+    snr_db: float,
+    *,
+    batch_size: int,
+    resource_grid: Any,
+    channel_model: Any,
+) -> tuple[Any, Any, float]:
+    """Apply the channel in the frequency domain, matching the v1/v2 path."""
+    from sionna.phy.channel import ApplyOFDMChannel, GenerateOFDMChannel
+    from sionna.phy.mapping import QAMSource
+    from sionna.phy.ofdm import ResourceGridMapper
+
+    qam_source = QAMSource(spec.num_bits_per_symbol)
+    rg_mapper = ResourceGridMapper(resource_grid)
+    generate_channel = GenerateOFDMChannel(channel_model, resource_grid)
+    apply_channel = ApplyOFDMChannel(add_awgn=True)
+
+    data = qam_source([batch_size, 1, 1, resource_grid.num_data_symbols])
+    x_rg = rg_mapper(data)
+    h_freq = generate_channel(batch_size)
+    no = 10.0 ** (-float(snr_db) / 10.0)
+    y = apply_channel(x_rg, h_freq, no)
+    return y, h_freq, float(no)
+
+
+def _simulate_time_path(
+    spec: GridSpec,
+    snr_db: float,
+    *,
+    batch_size: int,
+    resource_grid: Any,
+    channel_model: Any,
+    compensate_cfo: bool,
+) -> tuple[Any, Any, float]:
+    """Modulate, apply a time-domain channel, optionally add cfo, then demodulate.
+
+    unlike the frequency-domain path, paths longer than the cyclic prefix cause
+    inter-symbol interference. the returned ``h_freq`` is the discrete-time
+    channel frequency response, which remains the estimation target.
+    """
+    from sionna.phy.channel import TimeChannel, time_lag_discrete_time_channel, time_to_ofdm_channel
+    from sionna.phy.mapping import QAMSource
+    from sionna.phy.ofdm import OFDMDemodulator, OFDMModulator, ResourceGridMapper
+
+    qam_source = QAMSource(spec.num_bits_per_symbol)
+    rg_mapper = ResourceGridMapper(resource_grid)
+    data = qam_source([batch_size, 1, 1, resource_grid.num_data_symbols])
+    x_rg = rg_mapper(data)
+
+    max_delay = _maximum_delay_spread_s(spec)
+    bandwidth = float(resource_grid.bandwidth)
+    l_min, l_max = time_lag_discrete_time_channel(bandwidth, max_delay)
+    channel = TimeChannel(
+        channel_model,
+        bandwidth,
+        int(resource_grid.num_time_samples),
+        maximum_delay_spread=max_delay,
+        l_min=int(l_min),
+        l_max=int(l_max),
+        return_channel=True,
+    )
+    modulator = OFDMModulator(spec.cyclic_prefix_length)
+    demodulator = OFDMDemodulator(
+        spec.num_subcarriers, int(l_min), spec.cyclic_prefix_length
+    )
+
+    no = 10.0 ** (-float(snr_db) / 10.0)
+    y_time, h_time = channel(modulator(x_rg), no)
+    y_time = apply_cfo_time(y_time, spec.cfo_normalized, spec.num_subcarriers)
+    if compensate_cfo and spec.cfo_normalized != 0.0:
+        y_time = apply_cfo_time(y_time, -spec.cfo_normalized, spec.num_subcarriers)
+    y = demodulator(y_time)
+    h_freq = time_to_ofdm_channel(h_time, resource_grid, int(l_min))
+    return y, h_freq, float(no)
+
+
 def simulate_grid_tensors(
     spec: GridSpec,
     snr_db: float,
     *,
     batch_size: int,
     seed: int,
+    compensate_cfo: bool = False,
 ) -> tuple[Any, Any, float, Any]:
     """Simulate one batch and return the raw sionna tensors and resource grid.
 
@@ -235,15 +371,16 @@ def simulate_grid_tensors(
     their native sionna shapes so they can be fed to ``LSChannelEstimator``.
     random qam data occupies the non-pilot resource elements so the observation
     is a realistic mixed data/pilot grid.
+
+    the default ``channel_path='frequency'`` and ``cfo_normalized=0`` keep the
+    v1/v2 simulation unchanged. ``compensate_cfo=True`` is used only by the
+    cfo-aware oracle, which is allowed to know the offset.
     """
     if not isinstance(batch_size, int) or batch_size <= 0:
         raise ValueError("batch_size must be a positive integer.")
 
     try:
         from sionna.phy import config
-        from sionna.phy.channel import ApplyOFDMChannel, GenerateOFDMChannel
-        from sionna.phy.mapping import QAMSource
-        from sionna.phy.ofdm import ResourceGridMapper
     except ImportError as exc:  # pragma: no cover - requires ml stack
         raise ImportError(
             "sionna is required for simulation. install the 'ml' extra."
@@ -254,22 +391,24 @@ def simulate_grid_tensors(
 
     resource_grid = build_resource_grid(spec)
     channel_model = build_channel_model(spec)
-
-    qam_source = QAMSource(spec.num_bits_per_symbol)
-    rg_mapper = ResourceGridMapper(resource_grid)
-    generate_channel = GenerateOFDMChannel(channel_model, resource_grid)
-    apply_channel = ApplyOFDMChannel(add_awgn=True)
-
-    # random payload symbols on the data-carrying resource elements.
-    data = qam_source([batch_size, 1, 1, resource_grid.num_data_symbols])
-    x_rg = rg_mapper(data)
-
-    h_freq = generate_channel(batch_size)
-    # unit signal power, so the noise power is the inverse linear SNR.
-    no = 10.0 ** (-float(snr_db) / 10.0)
-    y = apply_channel(x_rg, h_freq, no)
-
-    return y, h_freq, float(no), resource_grid
+    if spec.channel_path == "time" or spec.cfo_normalized != 0.0:
+        y, h_freq, no = _simulate_time_path(
+            spec,
+            snr_db,
+            batch_size=batch_size,
+            resource_grid=resource_grid,
+            channel_model=channel_model,
+            compensate_cfo=compensate_cfo,
+        )
+    else:
+        y, h_freq, no = _simulate_frequency_path(
+            spec,
+            snr_db,
+            batch_size=batch_size,
+            resource_grid=resource_grid,
+            channel_model=channel_model,
+        )
+    return y, h_freq, no, resource_grid
 
 
 def simulate_grid(
@@ -278,6 +417,7 @@ def simulate_grid(
     *,
     batch_size: int,
     seed: int,
+    compensate_cfo: bool = False,
 ) -> tuple[NDArray[np.complexfloating], NDArray[np.complexfloating], float]:
     """Simulate one batch of received grids and matching true channels.
 
@@ -286,7 +426,11 @@ def simulate_grid(
     noise power used for the awgn.
     """
     y, h_freq, no, _resource_grid = simulate_grid_tensors(
-        spec, snr_db, batch_size=batch_size, seed=seed
+        spec,
+        snr_db,
+        batch_size=batch_size,
+        seed=seed,
+        compensate_cfo=compensate_cfo,
     )
     return squeeze_grid(y), squeeze_grid(h_freq), no
 

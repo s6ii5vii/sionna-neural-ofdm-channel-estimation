@@ -52,6 +52,8 @@ def _generate_dataset_from_config(config: dict[str, Any], dataset_path: Path) ->
 
     spec = GridSpec.from_experiment(config["experiment"])
     snr_db = generation["snr-db"]
+    delay_spread = generation.get("delay-spread-ns")
+    cfo_normalized = generation.get("cfo-normalized")
     dataset = generate_grid_dataset(
         spec,
         num_samples=int(generation["num-samples"]),
@@ -59,6 +61,16 @@ def _generate_dataset_from_config(config: dict[str, Any], dataset_path: Path) ->
         random_seed=int(generation.get("random-seed", 42)),
         batch_size=int(generation.get("batch-size", 256)),
         input_source=str(generation.get("input-source", "received")),
+        delay_spread_ns=(
+            [float(v) for v in delay_spread]
+            if isinstance(delay_spread, list)
+            else delay_spread
+        ),
+        cfo_normalized=(
+            [float(v) for v in cfo_normalized]
+            if isinstance(cfo_normalized, list)
+            else cfo_normalized
+        ),
     )
     dataset[DATASET_METADATA_KEY] = np.asarray(
         json.dumps(grid_dataset_metadata(config), sort_keys=True)

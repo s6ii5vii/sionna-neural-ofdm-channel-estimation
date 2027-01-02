@@ -98,6 +98,10 @@ def validate_config(config: Mapping[str, Any]) -> None:
     if ablation is not None:
         _validate_ablation_config(config, ablation)
 
+    mismatch = config.get("mismatch")
+    if mismatch is not None:
+        _validate_mismatch_config(config, mismatch)
+
 
 _SHARED_ARCHITECTURE_DEFAULTS = {"dilations": None, "residual": False, "snr-input": False}
 
@@ -160,22 +164,71 @@ def _validate_grid_experiment(experiment: Mapping[str, Any]) -> None:
 
     if not isinstance(experiment.get("lmmse-learned", False), bool):
         raise ConfigError("'experiment.lmmse-learned' must be true or false.")
+    eval_batch = experiment.get("evaluation-batch-size")
+    if eval_batch is not None and (
+        not isinstance(eval_batch, int) or isinstance(eval_batch, bool) or eval_batch <= 0
+    ):
+        raise ConfigError("'experiment.evaluation-batch-size' must be a positive integer.")
+    for key in ("lmmse-robust", "lmmse-oracle"):
+        if key in experiment and not isinstance(experiment.get(key), bool):
+            raise ConfigError(f"'experiment.{key}' must be true or false.")
 
     assumed = experiment.get("lmmse-assumed")
     if assumed is not None:
         _validate_lmmse_assumed(assumed)
 
+    cyclic_prefix = experiment.get("cyclic-prefix-length", 6)
+    if (
+        not isinstance(cyclic_prefix, int)
+        or isinstance(cyclic_prefix, bool)
+        or cyclic_prefix < 0
+        or cyclic_prefix > experiment["num-subcarriers"]
+    ):
+        raise ConfigError(
+            "'experiment.cyclic-prefix-length' must be an integer between 0 and "
+            "'num-subcarriers'."
+        )
 
-_OOD_OVERRIDES = ("channel-model", "delay-spread-ns", "max-doppler-hz", "snr-db")
+    channel_path = experiment.get("channel-path", "frequency")
+    if channel_path not in ("frequency", "time"):
+        raise ConfigError("'experiment.channel-path' must be 'frequency' or 'time'.")
+
+    cfo = experiment.get("cfo-normalized", 0.0)
+    if not _is_finite_number(cfo):
+        raise ConfigError("'experiment.cfo-normalized' must be a finite number.")
+    if channel_path == "frequency" and float(cfo) != 0.0:
+        raise ConfigError(
+            "'experiment.cfo-normalized' needs 'experiment.channel-path' set to 'time'."
+        )
+
+
+_OOD_OVERRIDES = (
+    "channel-model",
+    "delay-spread-ns",
+    "max-doppler-hz",
+    "snr-db",
+    "cyclic-prefix-length",
+    "channel-path",
+    "cfo-normalized",
+)
+_VALID_TRAINING_REGIMES = ("clean", "mixed")
 
 
 def _validate_ood_config(config: Mapping[str, Any], ood: object) -> None:
     """Validate the shifted test conditions used without retraining."""
-    if not isinstance(ood, Mapping) or set(ood) != {"conditions"}:
-        raise ConfigError("'ood' must be a mapping with only a 'conditions' key.")
+    if not isinstance(ood, Mapping):
+        raise ConfigError("'ood' must be a mapping with a 'conditions' key.")
+    unknown = set(ood) - {"conditions", "training-regime"}
+    if unknown or "conditions" not in ood:
+        raise ConfigError(
+            "'ood' may only set 'conditions' and optional 'training-regime'."
+        )
     conditions = ood["conditions"]
     if not isinstance(conditions, Mapping) or not conditions:
         raise ConfigError("'ood.conditions' must be a non-empty mapping.")
+    regime = ood.get("training-regime", "clean")
+    if regime not in _VALID_TRAINING_REGIMES:
+        raise ConfigError("'ood.training-regime' must be 'clean' or 'mixed'.")
     if not isinstance(config.get("training"), Mapping) or not isinstance(
         config.get("neural"), Mapping
     ):
@@ -338,6 +391,17 @@ def _validate_dataset_generation(generation: object) -> None:
             f"{_VALID_GRID_NEURAL_INPUTS}."
         )
 
+    delay_spread = generation.get("delay-spread-ns")
+    if delay_spread is not None:
+        _validate_generation_range(
+            delay_spread, "training.dataset-generation.delay-spread-ns", positive=True
+        )
+    cfo = generation.get("cfo-normalized")
+    if cfo is not None:
+        _validate_generation_range(
+            cfo, "training.dataset-generation.cfo-normalized", positive=False
+        )
+
 
 def _validate_neural_config(neural: object) -> None:
     """Validate the optional block used to evaluate a trained neural estimator."""
@@ -364,6 +428,154 @@ def _validate_neural_config(neural: object) -> None:
         raise ConfigError(
             "'neural.residual' needs an 'ls-nn' or 'ls-lin' input source."
         )
+
+
+def _validate_generation_range(value: object, name: str, *, positive: bool) -> None:
+    """Validate a scalar or [low, high] range used while generating a dataset."""
+    if isinstance(value, list):
+        if (
+            len(value) != 2
+            or not all(_is_finite_number(item) for item in value)
+            or value[0] >= value[1]
+            or (positive and value[0] <= 0)
+        ):
+            bound = "positive " if positive else ""
+            raise ConfigError(
+                f"'{name}' range must be a {bound}[low, high] pair with low < high."
+            )
+        return
+    if not _is_finite_number(value) or (positive and float(value) <= 0):
+        kind = "a positive finite number" if positive else "a finite number"
+        raise ConfigError(f"'{name}' must be {kind} or a [low, high] range.")
+
+
+def _require_number_list(block: Mapping[str, Any], key: str, *, positive: bool) -> list[float]:
+    values = block.get(key)
+    if (
+        not isinstance(values, list)
+        or not values
+        or any(not _is_finite_number(item) for item in values)
+        or (positive and any(float(item) <= 0 for item in values))
+    ):
+        kind = "positive finite numbers" if positive else "finite numbers"
+        raise ConfigError(f"'mismatch.{key}' must be a non-empty list of {kind}.")
+    return [float(item) for item in values]
+
+
+def _validate_mismatch_config(config: Mapping[str, Any], mismatch: object) -> None:
+    """Validate the v3 mismatch sweep block."""
+    if not isinstance(mismatch, Mapping):
+        raise ConfigError("'mismatch' must be a mapping.")
+    allowed = {
+        "seeds",
+        "headline-snr-db",
+        "delay-spread-ns",
+        "extra-tdl-c-delay-spread-ns",
+        "cyclic-prefix-lengths",
+        "mixed-delay-spread-ns",
+        "mixed-extra-profiles",
+        "mixed-extra-delay-spread-ns",
+        "cfo-normalized",
+        "robust-delay-spread-ns",
+        "robust-delay-step-ns",
+        "oracle-samples",
+        "training-regimes",
+    }
+    unknown = set(mismatch) - allowed
+    if unknown:
+        raise ConfigError(f"Unknown 'mismatch' keys: {sorted(unknown)}.")
+    if not isinstance(config.get("training"), Mapping) or not isinstance(
+        config.get("neural"), Mapping
+    ):
+        raise ConfigError("'mismatch' needs 'training' and 'neural' blocks.")
+    if not config["experiment"].get("lmmse-learned"):
+        raise ConfigError("'mismatch' needs 'experiment.lmmse-learned' set to true.")
+
+    seeds = mismatch.get("seeds", [42, 1042, 2042])
+    if (
+        not isinstance(seeds, list)
+        or not seeds
+        or any(not isinstance(seed, int) or isinstance(seed, bool) for seed in seeds)
+    ):
+        raise ConfigError("'mismatch.seeds' must be a non-empty list of integers.")
+
+    headline = mismatch.get("headline-snr-db", 5)
+    if not _is_finite_number(headline):
+        raise ConfigError("'mismatch.headline-snr-db' must be a finite number.")
+
+    _require_number_list(mismatch, "delay-spread-ns", positive=True)
+    extra_c = mismatch.get("extra-tdl-c-delay-spread-ns", [])
+    if extra_c:
+        _require_number_list(mismatch, "extra-tdl-c-delay-spread-ns", positive=True)
+
+    prefixes = mismatch.get("cyclic-prefix-lengths")
+    if (
+        not isinstance(prefixes, list)
+        or not prefixes
+        or any(
+            not isinstance(value, int) or isinstance(value, bool) or value < 0
+            for value in prefixes
+        )
+    ):
+        raise ConfigError(
+            "'mismatch.cyclic-prefix-lengths' must list non-negative integers."
+        )
+
+    mixed = mismatch.get("mixed-delay-spread-ns")
+    if (
+        not isinstance(mixed, list)
+        or len(mixed) != 2
+        or not all(_is_finite_number(value) for value in mixed)
+        or mixed[0] <= 0
+        or mixed[0] >= mixed[1]
+    ):
+        raise ConfigError(
+            "'mismatch.mixed-delay-spread-ns' must be a positive [low, high] pair."
+        )
+
+    profiles = mismatch.get("mixed-extra-profiles", [])
+    if not isinstance(profiles, list) or any(
+        profile not in _VALID_CHANNEL_MODELS or profile == "rayleigh"
+        for profile in profiles
+    ):
+        raise ConfigError("'mismatch.mixed-extra-profiles' must list TDL models.")
+
+    extra_delay = mismatch.get("mixed-extra-delay-spread-ns", 300)
+    if not _is_finite_number(extra_delay) or extra_delay <= 0:
+        raise ConfigError("'mismatch.mixed-extra-delay-spread-ns' must be positive.")
+
+    _require_number_list(mismatch, "cfo-normalized", positive=False)
+
+    robust = mismatch.get("robust-delay-spread-ns", [100, 1500])
+    if (
+        not isinstance(robust, list)
+        or len(robust) != 2
+        or not all(_is_finite_number(value) for value in robust)
+        or robust[0] <= 0
+        or robust[0] > robust[1]
+    ):
+        raise ConfigError(
+            "'mismatch.robust-delay-spread-ns' must be a positive [low, high] pair."
+        )
+    step = mismatch.get("robust-delay-step-ns", 100)
+    if not _is_finite_number(step) or step <= 0:
+        raise ConfigError("'mismatch.robust-delay-step-ns' must be positive.")
+
+    oracle_samples = mismatch.get("oracle-samples", 0)
+    if (
+        not isinstance(oracle_samples, int)
+        or isinstance(oracle_samples, bool)
+        or oracle_samples < 0
+    ):
+        raise ConfigError("'mismatch.oracle-samples' must be a non-negative integer.")
+
+    regimes = mismatch.get("training-regimes", ["clean", "mixed"])
+    if (
+        not isinstance(regimes, list)
+        or not regimes
+        or any(regime not in _VALID_TRAINING_REGIMES for regime in regimes)
+    ):
+        raise ConfigError("'mismatch.training-regimes' must list 'clean' and/or 'mixed'.")
 
 
 def _validate_architecture_options(

@@ -250,3 +250,98 @@ Limits of the v2 results:
   inter-symbol interference. The longest TDL-A path is about 2.9 us at 300 ns and
   9.7 us at 1000 ns, longer than the 1.4 us cyclic prefix. A real receiver would
   have extra interference in those cases.
+
+## Grid Comparison v3 (draft)
+
+This section is a draft. The seed-42, CP-6 sweep finished. CP 48 and seeds 1042
+and 2042 have not been run. None of the v3 numbers below are the final
+three-seed result.
+
+v3 keeps the v2 training setup and changes the question: under which mismatch
+conditions does the CNN beat a properly trained classical estimator, and by how
+much? The CNN wins a point only when its NMSE is below learned LMMSE, robust
+LMMSE, and LS-lin. Robust LMMSE averages the TDL-A frequency covariance over
+100-1500 ns. Oracle LMMSE uses the true test statistics and, on the CFO axis,
+compensates the known offset. Tests use the time-domain channel path, 1,000
+evaluation grids, and evaluation batches of 64.
+
+### Pipeline check
+
+A smoke run with seed 42, 64 training grids, 2 epochs, 16 evaluation grids, CP 6,
+and 5 dB finished. Those NMSE values only show that training, scoring, and the
+headline figure work. They are not scientific results.
+
+Files: `results/tables/grid-neural-comparison-v3-smoke*.csv` and
+`results/figures/grid-neural-comparison-v3-smoke-headline.png`.
+
+### Seed 42, CP 6: delay spread at 5 dB
+
+Clean training is TDL-A, 300 ns, 200 Hz. Mixed training draws the delay spread
+per batch from 100-1000 ns. Mean NMSE is from seed 42 only.
+
+| Test condition | LS-lin | learned LMMSE | robust LMMSE | oracle | CNN, clean | CNN, mixed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| TDL-A, 100 ns | 0.1972 | 0.0474 / 0.0520 | 0.0592 | 0.0285 | 0.0506 | 0.0594 |
+| TDL-A, 300 ns | 0.2086 | 0.0375 / 0.0540 | 0.0709 | 0.0548 | 0.0552 | 0.0635 |
+| TDL-A, 400 ns | 0.2099 | 0.0694 / 0.0575 | 0.0713 | 0.0571 | 0.0663 | 0.0652 |
+| TDL-A, 1000 ns | 0.2674 | 0.2371 / 0.1112 | 0.1182 | 0.0827 | 0.1815 | 0.1243 |
+| TDL-A, 1500 ns | 0.3462 | 0.2349 / 0.1795 | 0.1583 | 0.0955 | 0.2450 | 0.1885 |
+| TDL-C, 1000 ns | 0.2715 | 0.1184 / 0.1062 | 0.1087 | 0.0749 | 0.1247 | 0.1102 |
+| TDL-C, 1500 ns | 0.3109 | 0.2466 / 0.1454 | 0.1535 | 0.0937 | 0.1859 | 0.1484 |
+
+The learned-LMMSE column shows clean / mixed. LS-lin, robust LMMSE, and the
+oracle do not depend on the training regime.
+
+- Clean training, 5 dB: the CNN wins 1 of 13 delay-spread points, TDL-A at
+  400 ns (0.0663 against learned 0.0694 and robust 0.0713). From 500 ns upward
+  the CNN still beats learned LMMSE on several TDL-A points, but robust LMMSE
+  is better, so those points are not CNN wins.
+- Mixed training, 5 dB: the CNN wins 0 of 13 delay-spread points and 0 of 2
+  extra profile points (TDL-B and TDL-C at 300 ns). Mixed training lowers the
+  CNN NMSE at 1000 ns from 0.1815 to 0.1243, and learned LMMSE from 0.2371 to
+  0.1112. The matched 300 ns cost is 0.0552 to 0.0635 for the CNN and 0.0375
+  to 0.0540 for learned LMMSE.
+- At 1000 ns the clean CNN beats learned LMMSE at every SNR, but robust LMMSE
+  stays ahead. At 10 and 15 dB, LS-lin also beats the clean CNN there
+  (0.1364 and 0.0949 against 0.1402 and 0.1180).
+
+### Seed 42, CP 6: CFO at 5 dB
+
+Clean-trained models, TDL-A, 300 ns:
+
+| CFO / subcarrier spacing | LS-lin | learned LMMSE | robust LMMSE | oracle | CNN |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 0.2086 | 0.0375 | 0.0709 | 0.0548 | 0.0552 |
+| 0.02 | 1.1267 | 0.8181 | 0.7520 | 0.0548 | 0.7448 |
+| 0.05 | 2.1103 | 1.5244 | 1.2311 | 0.0548 | 1.2944 |
+| 0.10 | 1.9328 | 1.6934 | 1.7265 | 0.0548 | 1.6859 |
+| 0.20 | 3.7765 | 3.4190 | 3.4305 | 0.0548 | 3.3452 |
+
+The CNN wins 3 of 5 CFO points at 5 dB, but every non-oracle estimator is far
+from the CFO-aware oracle once the offset is non-zero. The oracle stays at
+0.0548 because it compensates the known offset.
+
+### Seed 42, CP 6: win count
+
+Across 33 condition groups and 5 SNRs, the CNN wins 16 of 165 points. Most of
+those wins are CFO points where every uncompensated estimator has failed. On
+the delay-spread axis the clean CNN wins TDL-A 400 ns at 5, 10, and 15 dB. The
+mixed CNN wins TDL-C 1500 ns at -5 and 0 dB.
+
+![NMSE versus test delay spread](../results/figures/grid-neural-comparison-v3-headline.png)
+
+Files: `results/tables/grid-neural-comparison-v3.csv`,
+`results/tables/grid-neural-comparison-v3-summary.csv`,
+`results/tables/grid-neural-comparison-v3-margins.csv`, and
+`results/figures/grid-neural-comparison-v3-headline.png`. Provenance: seed 42,
+CP 6, CPU, Python 3.12.3, Sionna 2.2.1, PyTorch 2.16.0, NumPy 2.2.6. The run
+started from commit `7407756` plus the uncommitted v3 code on `v3-mismatch`.
+
+### Not yet run
+
+- CP 48, seed 42, clean and mixed, delay spread and CFO;
+- seeds 1042 and 2042, both cyclic prefixes.
+
+To finish those sweeps on Colab, open
+[`notebooks/colab-grid-comparison.ipynb`](../notebooks/colab-grid-comparison.ipynb),
+check out `v3-mismatch`, and run section 6e.

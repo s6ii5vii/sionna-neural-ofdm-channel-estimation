@@ -25,13 +25,37 @@ from .sweep import (
 from .train import train_model
 
 
+def apply_training_regime(config: dict[str, Any], regime: str) -> dict[str, Any]:
+    """Return a copy whose dataset generation matches ``clean`` or ``mixed``.
+
+    clean training keeps the configured delay spread. mixed training draws one
+    delay spread per batch from the mismatch block, defaulting to 100-1000 ns.
+    """
+    if regime not in ("clean", "mixed"):
+        raise ValueError("training regime must be 'clean' or 'mixed'.")
+    updated = copy.deepcopy(config)
+    generation = updated.get("training", {}).get("dataset-generation")
+    if not isinstance(generation, dict):
+        return updated
+    if regime == "clean":
+        generation.pop("delay-spread-ns", None)
+        generation.pop("cfo-normalized", None)
+        return updated
+    mismatch = updated.get("mismatch") or {}
+    mixed = mismatch.get("mixed-delay-spread-ns", [100, 1000])
+    generation["delay-spread-ns"] = [float(mixed[0]), float(mixed[1])]
+    return updated
+
+
 def build_ood_configs(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Return one evaluation config per condition, sharing data and checkpoint."""
     if "ood" not in config:
         raise ValueError("The config needs an 'ood' block.")
+    regime = str(config["ood"].get("training-regime", "clean"))
+    trained = apply_training_regime(config, regime)
     configs = {}
-    for name, overrides in config["ood"]["conditions"].items():
-        shifted = copy.deepcopy(config)
+    for name, overrides in trained["ood"]["conditions"].items():
+        shifted = copy.deepcopy(trained)
         shifted["experiment"].update(overrides)
         configs[name] = shifted
     return configs
@@ -42,8 +66,9 @@ def run_ood_seed(
 ) -> list[dict[str, float | int | str]]:
     """Train once for ``seed`` and score every condition without retraining."""
     channel_model = str(base_config["experiment"].get("channel-model", "tdl-a"))
+    regime = str(base_config.get("ood", {}).get("training-regime", "clean"))
     config = build_sweep_config(
-        base_config,
+        apply_training_regime(base_config, regime),
         channel_model=channel_model,
         seed=seed,
         run_name=f"{base_config['experiment']['name']}-ood-seed-{seed}",

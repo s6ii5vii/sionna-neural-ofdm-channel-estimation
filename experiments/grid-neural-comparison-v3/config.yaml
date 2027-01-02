@@ -1,0 +1,77 @@
+# v3 asks under which mismatch conditions the CNN beats a properly trained
+# classical estimator, and by how much. v2 defaults stay unchanged: the
+# frequency-domain channel path, cyclic prefix of 6, and zero cfo remain the
+# defaults unless this file overrides them.
+#
+# training starts from the v2 TDL-A, 300 ns, 200 Hz setup. the mismatch block
+# then scores delay spread, cyclic prefix, mixed delay-spread training, and
+# carrier-frequency offset. every test uses the time-domain channel path so
+# paths longer than the cyclic prefix and a non-zero cfo are modelled.
+experiment:
+  name: grid-neural-comparison-v3
+  description: Mismatch comparison of a CNN against learned, robust, and oracle LMMSE estimators and LS-lin.
+  num-subcarriers: 144
+  num-ofdm-symbols: 14
+  pilot-ofdm-symbol-indices: [2, 11]
+  pilot-subcarrier-spacing: 4
+  channel-model: tdl-a
+  delay-spread-ns: 300
+  max-doppler-hz: 200
+  cyclic-prefix-length: 6
+  channel-path: time
+  cfo-normalized: 0.0
+  snr-db: [-5, 0, 5, 10, 15]
+  num-samples: 1000
+  evaluation-batch-size: 64
+  model-parameter-target: 50000
+  random-seed: 100042
+  lmmse-learned: true
+  lmmse-robust: true
+  lmmse-oracle: true
+
+training:
+  dataset-path: data/channel-estimation-grid-v3-dataset.npz
+  hidden-units: 32
+  num-layers: 4
+  dilations: [1, 2, 4, 8]
+  residual: true
+  snr-input: true
+  dropout-rate: 0.0
+  epochs: 30
+  batch-size: 32
+  learning-rate: 0.001
+  model-seed: 50042
+  checkpoint-path: results/checkpoints/grid-neural-comparison-v3.pt
+  dataset-generation:
+    num-samples: 8000
+    snr-db: [-5, 15]
+    batch-size: 50
+    random-seed: 42
+    input-source: ls-lin
+
+neural:
+  checkpoint-path: results/checkpoints/grid-neural-comparison-v3.pt
+  filters: 32
+  num-layers: 4
+  dilations: [1, 2, 4, 8]
+  residual: true
+  snr-input: true
+  input-source: ls-lin
+
+mismatch:
+  seeds: [42, 1042, 2042]
+  headline-snr-db: 5
+  delay-spread-ns: [100, 200, 300, 400, 500, 600, 800, 1000, 1200, 1500]
+  extra-tdl-c-delay-spread-ns: [600, 1000, 1500]
+  cyclic-prefix-lengths: [6, 48]
+  mixed-delay-spread-ns: [100, 1000]
+  mixed-extra-profiles: [tdl-b, tdl-c]
+  mixed-extra-delay-spread-ns: 300
+  cfo-normalized: [0, 0.02, 0.05, 0.1, 0.2]
+  robust-delay-spread-ns: [100, 1500]
+  robust-delay-step-ns: 100
+  training-regimes: [clean, mixed]
+
+output:
+  figures-dir: results/figures
+  tables-dir: results/tables

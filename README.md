@@ -144,6 +144,24 @@ server CPU thread.
 All SNRs, provenance, and limits are in
 [`docs/results.md`](docs/results.md).
 
+## Mismatch experiment (v3, draft)
+
+v3 asks under which mismatch conditions the CNN beats a properly trained
+classical estimator, and by how much. The CNN wins a point only when it beats
+learned LMMSE, robust LMMSE, and LS-lin. The v2 defaults are unchanged: unless a
+config says otherwise, the channel is still applied in the frequency domain, the
+cyclic prefix is still 6 samples, and the carrier-frequency offset is still zero.
+
+```bash
+python experiments/grid-neural-comparison-v3/run-mismatch.py --smoke --seeds 42
+python experiments/grid-neural-comparison-v3/run-mismatch.py --seeds 42 1042 2042
+```
+
+The smoke command only checks that the pipeline runs. Seed 42 at CP 6 has been
+scored. CP 48 and seeds 1042 and 2042 have not. Until those runs finish, every
+v3 number in this repository is a draft. See [`docs/results.md`](docs/results.md)
+for the seed-42 tables.
+
 ## Earlier experiment (v1)
 
 v1 is an easier setup: 72 subcarriers, 100 ns delay spread, no mobility, and pilots on

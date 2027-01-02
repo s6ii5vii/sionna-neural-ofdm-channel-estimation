@@ -53,6 +53,15 @@ def grid_dataset_metadata(config: Mapping[str, object]) -> dict[str, object]:
         },
         "generation": generation,
     }
+    # optional v3 keys are recorded only when the config sets them, so a v2
+    # dataset fingerprint stays the same unless the generator code itself changed.
+    extras = {
+        key: experiment[key]
+        for key in ("cyclic-prefix-length", "channel-path", "cfo-normalized")
+        if key in experiment
+    }
+    if extras:
+        payload["experiment"].update(extras)
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     payload["fingerprint"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     return payload
@@ -177,6 +186,40 @@ def split_dataset(
     }
 
 
+def batch_scalar_schedule(
+    value: float | tuple[float, float] | list[float],
+    num_batches: int,
+    random_seed: int,
+    *,
+    name: str = "value",
+    require_positive: bool = False,
+) -> NDArray[np.float64]:
+    """Return one scalar per generated batch.
+
+    a single number is repeated. a ``[low, high]`` pair draws one value per
+    batch uniformly from that range. the draw uses its own generator seeded by
+    ``random_seed`` and is therefore reproducible.
+    """
+    if num_batches <= 0:
+        raise ValueError("num_batches must be positive.")
+    if isinstance(value, (list, tuple)):
+        if len(value) != 2:
+            raise ValueError(f"A {name} range must be a [low, high] pair.")
+        low, high = float(value[0]), float(value[1])
+        if not (np.isfinite(low) and np.isfinite(high)) or low >= high:
+            raise ValueError(f"A {name} range must be finite with low < high.")
+        if require_positive and low <= 0:
+            raise ValueError(f"A {name} range must be positive.")
+        rng = np.random.default_rng(random_seed)
+        return rng.uniform(low, high, size=num_batches)
+    scalar = float(value)
+    if not np.isfinite(scalar):
+        raise ValueError(f"{name} must be finite.")
+    if require_positive and scalar <= 0:
+        raise ValueError(f"{name} must be positive.")
+    return np.full(num_batches, scalar)
+
+
 def batch_snr_schedule(
     snr_db: float | tuple[float, float] | list[float],
     num_batches: int,
@@ -231,6 +274,8 @@ def generate_grid_dataset(
     batch_size: int = 256,
     input_source: str = "received",
     dtype: np.dtype = np.float32,
+    delay_spread_ns: float | tuple[float, float] | list[float] | None = None,
+    cfo_normalized: float | tuple[float, float] | list[float] | None = None,
 ) -> dict[str, NDArray[np.generic]]:
     """Generate a split dataset of ofdm resource grids using Sionna.
 
@@ -245,6 +290,10 @@ def generate_grid_dataset(
     batch is simulated at its own SNR (see ``batch_snr_schedule``). the SNR of
     every sample is stored as ``snr_db_train``/``snr_db_val``/``snr_db_test``.
 
+    ``delay_spread_ns`` and ``cfo_normalized`` follow the same rule. when they
+    are omitted, every batch uses the values already stored on ``spec``. delay
+    and cfo draws use separate seeds so a fixed snr schedule stays unchanged.
+
     this requires the ml stack (Sionna 2.x, which uses PyTorch); ``sionna_ofdm``
     is imported lazily so the rest of the dataset utilities stay usable without
     it.
@@ -254,10 +303,24 @@ def generate_grid_dataset(
     if input_source not in ("received", "ls-nn", "ls-lin"):
         raise ValueError("input_source must be 'received', 'ls-nn', or 'ls-lin'.")
 
+    from dataclasses import replace
+
     from .sionna_ofdm import simulate_grid, simulate_grid_tensors, to_numpy
 
     num_batches = -(-num_samples // batch_size)
     snr_schedule = batch_snr_schedule(snr_db, num_batches, random_seed)
+    delay_value = spec.delay_spread_ns if delay_spread_ns is None else delay_spread_ns
+    cfo_value = spec.cfo_normalized if cfo_normalized is None else cfo_normalized
+    delay_schedule = batch_scalar_schedule(
+        delay_value,
+        num_batches,
+        random_seed + 1_000_003,
+        name="delay_spread_ns",
+        require_positive=True,
+    )
+    cfo_schedule = batch_scalar_schedule(
+        cfo_value, num_batches, random_seed + 2_000_003, name="cfo_normalized"
+    )
 
     received_batches: list[NDArray[np.complexfloating]] = []
     channel_batches: list[NDArray[np.complexfloating]] = []
@@ -267,9 +330,14 @@ def generate_grid_dataset(
     while collected < num_samples:
         this_batch = min(batch_size, num_samples - collected)
         batch_snr = float(snr_schedule[batch_index])
+        batch_spec = replace(
+            spec,
+            delay_spread_ns=float(delay_schedule[batch_index]),
+            cfo_normalized=float(cfo_schedule[batch_index]),
+        )
         if input_source == "received":
             received, channels, _no = simulate_grid(
-                spec,
+                batch_spec,
                 batch_snr,
                 batch_size=this_batch,
                 seed=random_seed + batch_index,
@@ -278,7 +346,7 @@ def generate_grid_dataset(
             from .baselines import grid_ls_estimate
 
             y, h_freq, no, resource_grid = simulate_grid_tensors(
-                spec,
+                batch_spec,
                 batch_snr,
                 batch_size=this_batch,
                 seed=random_seed + batch_index,

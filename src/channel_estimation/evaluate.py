@@ -10,15 +10,58 @@ from typing import Any, Sequence
 import numpy as np
 
 from .baselines import (
-    estimate_channel_covariance,
+    fit_learned_covariance,
     grid_lmmse_estimate,
     grid_ls_estimate,
     learned_grid_lmmse_estimate,
+    robust_delay_spread_grid,
+    robust_tdl_covariances,
 )
 from .config import load_config, resolve_path
 from .dataset import complex_to_features, features_to_complex, load_npz_dataset
 from .metrics import normalized_mean_squared_error
 from .plotting import save_nmse_comparison
+
+
+def _evaluation_chunks(num_samples: int, seed: int, batch_size: int) -> list[tuple[int, int]]:
+    """Split an evaluation into batches of ``(size, seed)``.
+
+    a single batch keeps the v1/v2 seed and sample count unchanged. smaller
+    batches use ``seed + chunk_index`` so a long time-domain run stays inside
+    memory without repeating the same channels.
+    """
+    if batch_size <= 0:
+        raise ValueError("evaluation batch size must be positive.")
+    chunks = []
+    remaining = num_samples
+    index = 0
+    while remaining:
+        this = min(batch_size, remaining)
+        chunks.append((this, seed + index))
+        remaining -= this
+        index += 1
+    return chunks
+
+
+def _accumulate_nmse(
+    totals: dict[str, list[float]],
+    name: str,
+    reference: np.ndarray,
+    estimate: np.ndarray,
+) -> None:
+    """Add one chunk's error and reference power to an NMSE accumulator."""
+    error = float(np.sum(np.abs(reference - estimate) ** 2))
+    power = float(np.sum(np.abs(reference) ** 2))
+    bucket = totals.setdefault(name, [0.0, 0.0])
+    bucket[0] += error
+    bucket[1] += power
+
+
+def _nmse_from_totals(totals: dict[str, list[float]], name: str) -> float:
+    error, power = totals[name]
+    if power <= 1e-12:
+        raise ValueError("Reference power is too small to compute NMSE.")
+    return error / power
 
 
 def _load_neural_estimator(config: dict[str, Any]) -> Any:
@@ -87,7 +130,7 @@ def _training_channel_covariance(config: dict[str, Any]) -> np.ndarray:
     """Estimate the flattened-grid covariance from the CNN's training targets."""
     path = resolve_path(config, config["training"]["dataset-path"])
     channels = features_to_complex(load_npz_dataset(path)["y_train"])
-    return estimate_channel_covariance(channels.reshape(len(channels), -1))
+    return fit_learned_covariance(channels)
 
 
 def _neural_input_grid(
@@ -148,6 +191,17 @@ def evaluate_grid_baselines(
         if experiment.get("lmmse-learned")
         else None
     )
+    robust_covariances = None
+    if experiment.get("lmmse-robust") and sionna_lmmse:
+        mismatch = config.get("mismatch") or {}
+        low, high = mismatch.get("robust-delay-spread-ns", [100, 1500])
+        step = mismatch.get("robust-delay-step-ns", 100)
+        robust_covariances = robust_tdl_covariances(
+            spec,
+            delay_spreads_ns=robust_delay_spread_grid(low, high, step),
+            channel_kind="tdl-a",
+        )
+    score_oracle = bool(experiment.get("lmmse-oracle")) and sionna_lmmse
     pilot_mask = sparse_pilot_mask(
         spec.num_ofdm_symbols,
         spec.num_subcarriers,
@@ -155,80 +209,87 @@ def evaluate_grid_baselines(
         spec.pilot_subcarrier_spacing,
     )
 
+    eval_batch = int(experiment.get("evaluation-batch-size", num_samples))
     rows: list[dict[str, float | int | str]] = []
     for snr_db in experiment["snr-db"]:
-        y, h_freq, no, resource_grid = simulate_grid_tensors(
-            spec, float(snr_db), batch_size=num_samples, seed=seed
-        )
-        h_freq_np = to_numpy(h_freq)
-        for interpolation in ("nn", "lin"):
-            h_hat = grid_ls_estimate(
-                y, no, resource_grid, interpolation_type=interpolation
+        totals: dict[str, list[float]] = {}
+        for chunk_size, chunk_seed in _evaluation_chunks(num_samples, seed, eval_batch):
+            y, h_freq, no, resource_grid = simulate_grid_tensors(
+                spec, float(snr_db), batch_size=chunk_size, seed=chunk_seed
             )
+            h_freq_np = to_numpy(h_freq)
+            h_hat = None
+            for interpolation in ("nn", "lin"):
+                h_hat = grid_ls_estimate(
+                    y, no, resource_grid, interpolation_type=interpolation
+                )
+                _accumulate_nmse(totals, f"ls-{interpolation}", h_freq_np, h_hat)
+            if sionna_lmmse and spec.channel_kind.startswith("tdl-"):
+                h_hat_lmmse = grid_lmmse_estimate(y, no, resource_grid, spec)
+                _accumulate_nmse(totals, "lmmse", h_freq_np, h_hat_lmmse)
+            if score_oracle and spec.channel_kind.startswith("tdl-"):
+                # the oracle knows the test delay spread, profile, and, on the cfo
+                # axis, the offset itself. compensation happens before demodulation.
+                if spec.cfo_normalized != 0.0:
+                    y_oracle, h_oracle, no_oracle, grid_oracle = simulate_grid_tensors(
+                        spec,
+                        float(snr_db),
+                        batch_size=chunk_size,
+                        seed=chunk_seed,
+                        compensate_cfo=True,
+                    )
+                    h_hat_oracle = grid_lmmse_estimate(
+                        y_oracle, no_oracle, grid_oracle, spec
+                    )
+                    _accumulate_nmse(
+                        totals, "lmmse-oracle", to_numpy(h_oracle), h_hat_oracle
+                    )
+                else:
+                    h_hat_oracle = grid_lmmse_estimate(y, no, resource_grid, spec)
+                    _accumulate_nmse(totals, "lmmse-oracle", h_freq_np, h_hat_oracle)
+            if robust_covariances is not None:
+                h_hat_robust = grid_lmmse_estimate(
+                    y, no, resource_grid, spec, covariances=robust_covariances
+                )
+                _accumulate_nmse(totals, "lmmse-robust", h_freq_np, h_hat_robust)
+            if mismatched_spec is not None:
+                # same estimator, but its covariances come from assumed rather than
+                # true channel statistics.
+                h_hat_mismatched = grid_lmmse_estimate(
+                    y, no, resource_grid, spec, assumed_spec=mismatched_spec
+                )
+                _accumulate_nmse(totals, "lmmse-mismatched", h_freq_np, h_hat_mismatched)
+            if learned_covariance is not None:
+                # h_hat still holds the ls-lin estimate from the loop above.
+                h_hat_learned = learned_grid_lmmse_estimate(
+                    squeeze_grid(h_hat), learned_covariance, pilot_mask, no
+                )
+                _accumulate_nmse(
+                    totals,
+                    "lmmse-learned",
+                    squeeze_grid(h_freq_np),
+                    h_hat_learned,
+                )
+            if neural_bundle is not None:
+                model, device, torch_module = neural_bundle
+                input_source = str(config["neural"].get("input-source", "received"))
+                neural_input = _neural_input_grid(input_source, y, no, resource_grid)
+                h_hat_neural = _neural_predict(
+                    torch_module, model, device, neural_input, float(snr_db)
+                )
+                _accumulate_nmse(
+                    totals,
+                    "neural-cnn",
+                    squeeze_grid(h_freq_np),
+                    h_hat_neural,
+                )
+            del y, h_freq, h_freq_np
+        for estimator, _pair in totals.items():
             rows.append(
                 {
-                    "estimator": f"ls-{interpolation}",
+                    "estimator": estimator,
                     "snr-db": float(snr_db),
-                    "nmse": normalized_mean_squared_error(h_freq_np, h_hat),
-                    "num-samples": int(num_samples),
-                }
-            )
-        if sionna_lmmse and spec.channel_kind.startswith("tdl-"):
-            h_hat_lmmse = grid_lmmse_estimate(y, no, resource_grid, spec)
-            rows.append(
-                {
-                    "estimator": "lmmse",
-                    "snr-db": float(snr_db),
-                    "nmse": normalized_mean_squared_error(h_freq_np, h_hat_lmmse),
-                    "num-samples": int(num_samples),
-                }
-            )
-        if mismatched_spec is not None:
-            # same estimator, but its covariances come from assumed rather than
-            # true channel statistics.
-            h_hat_mismatched = grid_lmmse_estimate(
-                y, no, resource_grid, spec, assumed_spec=mismatched_spec
-            )
-            rows.append(
-                {
-                    "estimator": "lmmse-mismatched",
-                    "snr-db": float(snr_db),
-                    "nmse": normalized_mean_squared_error(
-                        h_freq_np, h_hat_mismatched
-                    ),
-                    "num-samples": int(num_samples),
-                }
-            )
-        if learned_covariance is not None:
-            # h_hat still holds the ls-lin estimate from the loop above.
-            h_hat_learned = learned_grid_lmmse_estimate(
-                squeeze_grid(h_hat), learned_covariance, pilot_mask, no
-            )
-            rows.append(
-                {
-                    "estimator": "lmmse-learned",
-                    "snr-db": float(snr_db),
-                    "nmse": normalized_mean_squared_error(
-                        squeeze_grid(h_freq_np), h_hat_learned
-                    ),
-                    "num-samples": int(num_samples),
-                }
-            )
-        if neural_bundle is not None:
-            model, device, torch_module = neural_bundle
-            input_source = str(config["neural"].get("input-source", "received"))
-            neural_input = _neural_input_grid(input_source, y, no, resource_grid)
-            h_true_squeezed = squeeze_grid(h_freq_np)
-            h_hat_neural = _neural_predict(
-                torch_module, model, device, neural_input, float(snr_db)
-            )
-            rows.append(
-                {
-                    "estimator": "neural-cnn",
-                    "snr-db": float(snr_db),
-                    "nmse": normalized_mean_squared_error(
-                        h_true_squeezed, h_hat_neural
-                    ),
+                    "nmse": _nmse_from_totals(totals, estimator),
                     "num-samples": int(num_samples),
                 }
             )

@@ -37,6 +37,15 @@ seed and scores the conditions in the config's `ood` block without retraining;
 times the CNN and the learned LMMSE on one CPU thread. All results are in
 `docs/results.md`.
 
+`grid-neural-comparison-v3/` scores mismatch conditions without changing the v2
+defaults. `run-mismatch.py` trains clean and mixed models, then tests delay
+spread, cyclic prefix, and carrier-frequency offset. `--smoke` runs one seed on
+a reduced grid. The full command is:
+
+```bash
+python experiments/grid-neural-comparison-v3/run-mismatch.py --seeds 42 1042 2042
+```
+
 Space seeds by at least 1,000, as the defaults (42, 1042, 2042) do. Generation adds
 the batch index to the seed, so neighbouring seeds such as 42 and 43 share most of
 their training channels.
